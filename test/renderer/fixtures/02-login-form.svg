@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="276" height="284" viewBox="0 0 276 284" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" width="276" height="284" viewBox="0 0 276 284" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14" id="02-login-form">
 <rect x="0" y="0" width="276" height="284" fill="#ffffff" />
 <rect x="0.5" y="0.5" width="275" height="283" fill="none" stroke="#505050" stroke-width="1.25" />
 <line x1="0" y1="36" x2="276" y2="36" stroke="#b0b0b0" stroke-width="1" />

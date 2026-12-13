@@ -536,7 +536,11 @@ function measureTab(node: TabNode, theme: Theme): Size {
 }
 
 function measureRow(node: RowNode, theme: Theme): Size {
-  return measureStack(node.children, theme, 'horizontal');
+  const inner = measureStack(node.children, theme, 'horizontal');
+  if (node.height?.kind === 'length' && node.height.unit === 'px') {
+    return { width: inner.width, height: node.height.value };
+  }
+  return inner;
 }
 
 function measureCol(node: ColNode, theme: Theme): Size {
@@ -857,14 +861,20 @@ function measureWindow(node: WindowNode, theme: Theme): WindowMeasurement {
     width: bodyWidth + padding * 2,
     height: bodyHeight + padding * 2,
   };
-  const outerWidth = Math.max(bodySize.width, titleWidth(node.title, theme));
-  const outerHeight =
+  const explicitWidth = getAttrNumber(node.attributes, 'width');
+  const explicitHeight = getAttrNumber(node.attributes, 'height');
+  const outerWidth =
+    explicitWidth !== undefined
+      ? explicitWidth
+      : Math.max(bodySize.width, titleWidth(node.title, theme));
+  const naturalHeight =
     (hasTitleBar ? theme.titleBarHeight : 0) +
     headerHeight +
     navbarHeight +
     bodySize.height +
     footerHeight +
     tabbarHeight;
+  const outerHeight = explicitHeight !== undefined ? explicitHeight : naturalHeight;
 
   return {
     outer: { width: outerWidth, height: outerHeight },
@@ -1043,16 +1053,46 @@ function positionWindow(
   const bodyInnerY = bodyY + theme.windowPadding;
   const bodyInnerWidth = outerWidth - theme.windowPadding * 2;
 
-  let innerCursorY = bodyInnerY;
-  for (let i = 0; i < bodyChildren.length; i++) {
-    const child = bodyChildren[i]!;
-    const laidChild = positionContainerChild(child, bodyInnerX, innerCursorY, bodyInnerWidth, theme);
-    childrenLaid.push(laidChild);
-    innerCursorY += laidChild.height;
-    if (i < bodyChildren.length - 1) innerCursorY += theme.colGap;
+  const bodyInnerHeight = Math.max(
+    0,
+    m.outer.height -
+      (m.hasTitleBar ? theme.titleBarHeight : 0) -
+      m.headerHeight -
+      m.navbarHeight -
+      m.footerHeight -
+      m.tabbarHeight -
+      theme.windowPadding * 2,
+  );
+  const explicitHeight = getAttrNumber(node.attributes, 'height');
+  const hasFillRow = bodyChildren.some(
+    (c) => c.kind === 'row' && c.height?.kind === 'fill',
+  );
+  if (explicitHeight !== undefined || hasFillRow) {
+    const bodyFlow = layoutVerticalChildren(
+      bodyChildren,
+      bodyInnerX,
+      bodyInnerY,
+      bodyInnerWidth,
+      theme,
+      bodyInnerHeight,
+      [],
+    );
+    childrenLaid.push(...bodyFlow.children);
+  } else {
+    let innerCursorY = bodyInnerY;
+    for (let i = 0; i < bodyChildren.length; i++) {
+      const child = bodyChildren[i]!;
+      const laidChild = positionContainerChild(child, bodyInnerX, innerCursorY, bodyInnerWidth, theme);
+      childrenLaid.push(laidChild);
+      innerCursorY += laidChild.height;
+      if (i < bodyChildren.length - 1) innerCursorY += theme.colGap;
+    }
   }
 
-  const bodyEndY = bodyY + m.body.height;
+  const bodyEndY =
+    explicitHeight !== undefined
+      ? bodyY + bodyInnerHeight + theme.windowPadding * 2
+      : bodyY + m.body.height;
   cursorY = bodyEndY;
 
   if (footer) {
@@ -1367,18 +1407,19 @@ function positionContainerChild(
   y: number,
   width: number,
   theme: Theme,
+  availableHeight?: number,
 ): LaidOutNode {
   switch (child.kind) {
     case 'panel':
-      return positionPanel(child, x, y, width, theme);
+      return positionPanel(child, x, y, width, theme, availableHeight);
     case 'section':
-      return positionSection(child, x, y, width, theme);
+      return positionSection(child, x, y, width, theme, availableHeight);
     case 'tabs':
       return positionTabs(child, x, y, width, theme);
     case 'row':
-      return positionRow(child, x, y, width, theme);
+      return positionRow(child, x, y, width, theme, availableHeight);
     case 'col':
-      return positionCol(child, x, y, width, theme);
+      return positionCol(child, x, y, width, theme, availableHeight);
     case 'list':
       return positionList(child, x, y, width, theme);
     case 'slot':
@@ -1386,7 +1427,7 @@ function positionContainerChild(
     case 'text':
       return positionText(child, x, y, width, theme);
     case 'button':
-      return positionButton(child, x, y, theme);
+      return positionButton(child, x, y, theme, width);
     case 'backbutton':
       return positionLeaf(child, x, y, measureBackButton(child, theme));
     case 'input':
@@ -1406,7 +1447,7 @@ function positionContainerChild(
     case 'spacer':
       return positionSpacer(child, x, y, width);
     case 'grid':
-      return positionGrid(child, x, y, width, theme);
+      return positionGrid(child, x, y, width, theme, availableHeight);
     case 'resourcebar':
       return positionResourceBar(child, x, y, width, theme);
     case 'stats':
@@ -1599,22 +1640,35 @@ function positionPanel(
   y: number,
   width: number,
   theme: Theme,
+  availableHeight?: number,
 ): LaidOutNode {
   const innerX = x + theme.panelPadding;
   const innerY = y + theme.panelPadding;
   const innerWidth = width - theme.panelPadding * 2;
-
-  const children: LaidOutNode[] = [];
-  let cursorY = innerY;
-  for (let i = 0; i < node.children.length; i++) {
-    const child = node.children[i]!;
-    const laidChild = positionContainerChild(child, innerX, cursorY, innerWidth, theme);
-    children.push(laidChild);
-    cursorY += laidChild.height;
-    if (i < node.children.length - 1) cursorY += theme.colGap;
+  if (availableHeight === undefined) {
+    const children: LaidOutNode[] = [];
+    let cursorY = innerY;
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i]!;
+      const laidChild = positionContainerChild(child, innerX, cursorY, innerWidth, theme);
+      children.push(laidChild);
+      cursorY += laidChild.height;
+      if (i < node.children.length - 1) cursorY += theme.colGap;
+    }
+    const contentHeight = cursorY - y + theme.panelPadding;
+    return { node, x, y, width, height: contentHeight, children };
   }
-  const height = cursorY - y + theme.panelPadding;
-  return { node, x, y, width, height, children };
+  const innerHeight = Math.max(0, availableHeight - theme.panelPadding * 2);
+  const flow = layoutVerticalChildren(
+    node.children,
+    innerX,
+    innerY,
+    innerWidth,
+    theme,
+    innerHeight,
+    [],
+  );
+  return { node, x, y, width, height: availableHeight, children: flow.children };
 }
 
 function positionSection(
@@ -1623,22 +1677,36 @@ function positionSection(
   y: number,
   width: number,
   theme: Theme,
+  availableHeight?: number,
 ): LaidOutNode {
   const innerX = x;
-  const innerY = y + theme.sectionTitleHeight + theme.sectionTitlePaddingBottom;
+  const chrome = theme.sectionTitleHeight + theme.sectionTitlePaddingBottom;
+  const innerY = y + chrome;
   const innerWidth = width;
-
-  const children: LaidOutNode[] = [];
-  let cursorY = innerY;
-  for (let i = 0; i < node.children.length; i++) {
-    const child = node.children[i]!;
-    const laidChild = positionContainerChild(child, innerX, cursorY, innerWidth, theme);
-    children.push(laidChild);
-    cursorY += laidChild.height;
-    if (i < node.children.length - 1) cursorY += theme.colGap;
+  if (availableHeight === undefined) {
+    const children: LaidOutNode[] = [];
+    let cursorY = innerY;
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i]!;
+      const laidChild = positionContainerChild(child, innerX, cursorY, innerWidth, theme);
+      children.push(laidChild);
+      cursorY += laidChild.height;
+      if (i < node.children.length - 1) cursorY += theme.colGap;
+    }
+    const contentHeight = cursorY - y + theme.panelPadding;
+    return { node, x, y, width, height: contentHeight, children };
   }
-  const height = cursorY - y + theme.panelPadding;
-  return { node, x, y, width, height, children };
+  const innerHeight = Math.max(0, availableHeight - chrome);
+  const flow = layoutVerticalChildren(
+    node.children,
+    innerX,
+    innerY,
+    innerWidth,
+    theme,
+    innerHeight,
+    [],
+  );
+  return { node, x, y, width, height: availableHeight, children: flow.children };
 }
 
 function positionTabs(
@@ -1680,12 +1748,131 @@ function rowUsesHorizontalSlack(node: RowNode): boolean {
   return getJustify(node.attributes) !== 'start';
 }
 
+
+function isStretchableTrack(child: ContainerChild): boolean {
+  if (
+    child.kind === 'panel' ||
+    child.kind === 'section' ||
+    child.kind === 'col' ||
+    child.kind === 'grid'
+  ) {
+    return true;
+  }
+  if (child.kind === 'row') {
+    return child.height === undefined || child.height.kind === 'hug';
+  }
+  return false;
+}
+
+/**
+ * Vertical flex: pixel `row N`, `row fill`, spacers, and leftover stretch on
+ * the last stretchable child. Used by window body and `col`. Passing no
+ * availableHeight keeps hug-content behavior for existing fixtures.
+ */
+function layoutVerticalChildren(
+  children: ContainerChild[],
+  x: number,
+  y: number,
+  width: number,
+  theme: Theme,
+  availableHeight: number | undefined,
+  attributes: readonly Attribute[],
+): { children: LaidOutNode[]; height: number } {
+  if (children.length === 0) {
+    return { children: [], height: availableHeight ?? 0 };
+  }
+
+  type Track = { kind: 'spacer' | 'fill' | 'fixed' | 'hug'; base: number };
+  const tracks: Track[] = children.map((child) => {
+    if (child.kind === 'spacer') return { kind: 'spacer', base: 0 };
+    if (child.kind === 'row' && child.height?.kind === 'fill') {
+      if (availableHeight === undefined) {
+        return { kind: 'hug', base: measureChild(child, theme).height };
+      }
+      return { kind: 'fill', base: 0 };
+    }
+    if (child.kind === 'row' && child.height?.kind === 'length') {
+      return { kind: 'fixed', base: child.height.value };
+    }
+    return { kind: 'hug', base: measureChild(child, theme).height };
+  });
+
+  let fillCount = 0;
+  let spacerCount = 0;
+  for (const t of tracks) {
+    if (t.kind === 'fill') fillCount++;
+    if (t.kind === 'spacer') spacerCount++;
+  }
+
+  const gapTotal = Math.max(0, children.length - 1) * theme.colGap;
+  const contentHeight = tracks.reduce((acc, t) => acc + t.base, 0) + gapTotal;
+  const target = Math.max(availableHeight ?? 0, contentHeight);
+  const slack = Math.max(0, target - contentHeight);
+
+  const fillHeight = fillCount > 0 ? slack / fillCount : 0;
+  const spacerHeight = fillCount === 0 && spacerCount > 0 ? slack / spacerCount : 0;
+  const justify = getJustify(attributes);
+  const justifyActive = fillCount === 0 && spacerCount === 0 && justify !== 'start' && slack > 0;
+
+  const assigned = tracks.map((t) => {
+    if (t.kind === 'fill') return fillHeight;
+    if (t.kind === 'spacer') return spacerHeight;
+    return t.base;
+  });
+
+  if (fillCount === 0 && spacerCount === 0 && slack > 0 && !justifyActive) {
+    for (let i = children.length - 1; i >= 0; i--) {
+      if (isStretchableTrack(children[i]!)) {
+        assigned[i] = (assigned[i] ?? 0) + slack;
+        break;
+      }
+    }
+  }
+
+  let cursorY = y;
+  let extraGapBetween = 0;
+  if (justifyActive) {
+    const n = children.length;
+    if (justify === 'end') {
+      cursorY = y + slack;
+    } else if (justify === 'between') {
+      extraGapBetween = n > 1 ? slack / (n - 1) : 0;
+    } else {
+      const unit = n > 0 ? slack / (2 * n) : 0;
+      cursorY = y + unit;
+      extraGapBetween = 2 * unit;
+    }
+  }
+
+  const laid: LaidOutNode[] = [];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i]!;
+    const trackH = assigned[i] ?? 0;
+    if (child.kind === 'spacer') {
+      laid.push(positionContainerChild(child, x, cursorY, width, theme));
+      cursorY += trackH;
+    } else {
+      const passHeight =
+        tracks[i]?.kind === 'hug' && trackH === tracks[i]?.base ? undefined : trackH;
+      const laidChild = positionContainerChild(child, x, cursorY, width, theme, passHeight);
+      laid.push(laidChild);
+      // Fill/fixed tracks keep their allocated leftover (minmax(0, 1fr) analog).
+      // Tall content may overflow the track box but must not steal later siblings.
+      cursorY += passHeight === undefined ? laidChild.height : trackH;
+    }
+    if (i < children.length - 1) cursorY += theme.colGap + extraGapBetween;
+  }
+
+  return { children: laid, height: Math.max(target, cursorY - y) };
+}
+
 function positionRow(
   node: RowNode,
   x: number,
   y: number,
   width: number,
   theme: Theme,
+  availableHeight?: number,
 ): LaidOutNode {
   // Pass 1: classify children and compute their base (measured) widths.
   // `col fill` and `spacer` both get base width 0 — their real width comes
@@ -1693,8 +1880,13 @@ function positionRow(
   const baseWidths: number[] = [];
   let fillCount = 0;
   let spacerCount = 0;
+  const overflow = node.children.map(() => false);
   for (const child of node.children) {
-    if (child.kind === 'col' && child.width.kind === 'fill') {
+    if (
+      (child.kind === 'col' && child.width.kind === 'fill') ||
+      child.kind === 'panel' ||
+      child.kind === 'section'
+    ) {
       baseWidths.push(0);
       fillCount++;
     } else if (child.kind === 'col' && child.width.kind === 'length' && child.width.unit === 'px') {
@@ -1707,17 +1899,50 @@ function positionRow(
     }
   }
 
-  const gapTotal = Math.max(0, node.children.length - 1) * theme.rowGap;
-  const fixedTotal = baseWidths.reduce((acc, w) => acc + w, 0);
-  const available = Math.max(0, width - fixedTotal - gapTotal);
+  const gap = theme.rowGap;
+  // Pixel-fixed cols that cannot fit overflow past the row edge instead of
+  // stacking on fill siblings. Buttons/text stay in-flow (sheet actions clip).
+  let remainingForFixed = Math.max(0, width - Math.max(0, node.children.length - 1) * gap);
+  for (let i = 0; i < node.children.length; i++) {
+    const child = node.children[i]!;
+    const isFill =
+      (child.kind === 'col' && child.width.kind === 'fill') ||
+      child.kind === 'panel' ||
+      child.kind === 'section' ||
+      child.kind === 'spacer';
+    if (isFill) continue;
+    if (!(child.kind === 'col' && child.width.kind === 'length')) continue;
+    const need = baseWidths[i] ?? 0;
+    if (need <= remainingForFixed + 0.5) remainingForFixed -= need;
+    else overflow[i] = true;
+  }
+
+  const inFlow = overflow.map((o) => !o);
+  const inFlowCount = inFlow.filter(Boolean).length;
+  const gapTotal = Math.max(0, inFlowCount - 1) * gap;
+  let fittingFixed = 0;
+  for (let i = 0; i < node.children.length; i++) {
+    if (!inFlow[i]) continue;
+    const child = node.children[i]!;
+    const isFillTrack =
+      (child.kind === 'col' && child.width.kind === 'fill') ||
+      child.kind === 'panel' ||
+      child.kind === 'section' ||
+      child.kind === 'spacer';
+    if (!isFillTrack) fittingFixed += baseWidths[i] ?? 0;
+  }
+  const available = Math.max(0, width - fittingFixed - gapTotal);
   const fillWidth = fillCount > 0 ? available / fillCount : 0;
-  // Spacers only consume slack when there are no fills — fills win precedence.
   const spacerWidth = fillCount === 0 && spacerCount > 0 ? available / spacerCount : 0;
 
-  // Assigned widths per child after slack distribution.
   const assignedWidths = node.children.map((child, i) => {
-    if (child.kind === 'col' && child.width.kind === 'fill') {
-      return Math.max(fillWidth, theme.colFillMinWidth);
+    if (overflow[i]) return baseWidths[i] ?? 0;
+    if (
+      (child.kind === 'col' && child.width.kind === 'fill') ||
+      child.kind === 'panel' ||
+      child.kind === 'section'
+    ) {
+      return Math.max(fillWidth, 0);
     }
     if (child.kind === 'spacer') {
       return Math.max(spacerWidth, 0);
@@ -1725,13 +1950,11 @@ function positionRow(
     return baseWidths[i] ?? 0;
   });
 
-  // Compute effective row width (may exceed parent width if fill cols hit their minimum).
-  const effectiveWidth =
-    assignedWidths.reduce((acc, w) => acc + w, 0) + gapTotal;
+  const inFlowWidth =
+    node.children.reduce((acc, _c, i) => acc + (inFlow[i] ? assignedWidths[i] ?? 0 : 0), 0) +
+    gapTotal;
+  const effectiveWidth = inFlowWidth;
 
-  // Slack that will be consumed by `justify=…` when it applies. When fills or
-  // explicit spacers are present, they already ate the slack — justify is a
-  // no-op and alignment falls back to start.
   const justify = getJustify(node.attributes);
   const align = getAlign(node.attributes);
   const justifyActive =
@@ -1743,22 +1966,21 @@ function positionRow(
   if (fillCount > 0 || spacerCount > 0) {
     cursorX = x;
   } else if (justifyActive) {
-    const n = node.children.length;
+    const n = inFlowCount;
     if (justify === 'end') {
       cursorX = x + slack;
     } else if (justify === 'between') {
       cursorX = x;
       extraGapBetween = n > 1 ? slack / (n - 1) : 0;
     } else {
-      // 'around' — equal space on both sides of each child (half-units at edges).
       const unit = n > 0 ? slack / (2 * n) : 0;
       cursorX = x + unit;
       extraGapBetween = 2 * unit;
     }
   } else if (align === 'right') {
-    cursorX = x + width - effectiveWidth;
+    cursorX = Math.max(x, x + width - effectiveWidth);
   } else if (align === 'center') {
-    cursorX = x + (width - effectiveWidth) / 2;
+    cursorX = x + Math.max(0, width - effectiveWidth) / 2;
   } else {
     cursorX = x;
   }
@@ -1766,29 +1988,73 @@ function positionRow(
   const children: LaidOutNode[] = [];
   const childXs: number[] = [];
   let maxHeight = 0;
+  let overflowX = x + width;
   for (let i = 0; i < node.children.length; i++) {
     const child = node.children[i]!;
-    const childWidth = assignedWidths[i] ?? 0;
-    const laidChild = positionContainerChild(child, cursorX, y, childWidth, theme);
+    let childWidth = assignedWidths[i] ?? 0;
+    let childX: number;
+    if (overflow[i]) {
+      childX = overflowX;
+      overflowX += childWidth + gap;
+    } else {
+      childX = cursorX;
+      childWidth = Math.min(childWidth, Math.max(0, x + width - childX));
+      assignedWidths[i] = childWidth;
+      cursorX += childWidth;
+      const hasLaterInFlow = inFlow.slice(i + 1).some(Boolean);
+      if (hasLaterInFlow) cursorX += gap + extraGapBetween;
+    }
+    const laidChild = positionContainerChild(child, childX, y, childWidth, theme);
     children.push(laidChild);
-    childXs.push(cursorX);
-    cursorX += childWidth;
+    childXs.push(childX);
     if (laidChild.height > maxHeight) maxHeight = laidChild.height;
-    if (i < node.children.length - 1) cursorX += theme.rowGap + extraGapBetween;
   }
 
-  // Stretch pass: give `col` children that use vertical slack (a `spacer` child
-  // or `justify=`) the row's content height so they can anchor content to the
-  // top/bottom or spread it. Plain cols are left untouched, so their geometry —
-  // and the existing fixtures — stay exactly as before.
+  let rowHeight = maxHeight;
+  if (node.height?.kind === 'length' && node.height.unit === 'px') {
+    rowHeight = node.height.value;
+  } else if (node.height?.kind === 'fill' && availableHeight !== undefined) {
+    rowHeight = availableHeight;
+  } else if (availableHeight !== undefined) {
+    rowHeight = Math.max(availableHeight, maxHeight);
+  }
+
+  // Stretch pass: vertical-slack cols still stretch to the row's content
+  // height. When the row has a real height budget (explicit px, fill, or a
+  // taller parent), every col stretches so adjacent rails/sidebars share an
+  // edge. Hug-content rows without a budget keep prior geometry.
+  const stretchAllCols =
+    (node.height?.kind === 'length' || node.height?.kind === 'fill' ||
+      (availableHeight !== undefined && availableHeight > maxHeight));
   for (let i = 0; i < node.children.length; i++) {
     const child = node.children[i]!;
-    if (
-      child.kind === 'col' &&
-      colUsesVerticalSlack(child) &&
-      maxHeight > (children[i]?.height ?? 0)
-    ) {
-      children[i] = positionCol(child, childXs[i] ?? x, y, assignedWidths[i] ?? 0, theme, maxHeight);
+    const childH = children[i]?.height ?? 0;
+    if (child.kind !== 'col') {
+      if (stretchAllCols && child.kind === 'panel' && childH !== rowHeight) {
+        children[i] = positionPanel(
+          child,
+          childXs[i] ?? x,
+          y,
+          assignedWidths[i] ?? 0,
+          theme,
+          rowHeight,
+        );
+      } else if (stretchAllCols && child.kind === 'grid') {
+        const onlyGrid =
+          node.children.filter((c) => c.kind !== 'spacer').length === 1;
+        children[i] = positionGrid(
+          child,
+          onlyGrid ? x : (childXs[i] ?? x),
+          y,
+          onlyGrid ? width : (assignedWidths[i] ?? 0),
+          theme,
+          rowHeight,
+        );
+      }
+      continue;
+    }
+    if ((stretchAllCols || colUsesVerticalSlack(child)) && rowHeight > childH) {
+      children[i] = positionCol(child, childXs[i] ?? x, y, assignedWidths[i] ?? 0, theme, rowHeight);
     }
   }
 
@@ -1796,8 +2062,8 @@ function positionRow(
     node,
     x,
     y,
-    width: Math.max(width, effectiveWidth),
-    height: maxHeight,
+    width,
+    height: rowHeight,
     children,
   };
 }
@@ -1823,59 +2089,16 @@ function positionCol(
 ): LaidOutNode {
   const colWidth =
     node.width.kind === 'length' && node.width.unit === 'px' ? node.width.value : width;
-
-  // Base (content) heights. `spacer` contributes 0 — it only consumes vertical
-  // slack in pass 2, mirroring how `spacer` behaves on the horizontal axis.
-  const baseHeights = node.children.map((c) =>
-    c.kind === 'spacer' ? 0 : measureChild(c, theme).height,
+  const flow = layoutVerticalChildren(
+    node.children,
+    x,
+    y,
+    colWidth,
+    theme,
+    availableHeight,
+    node.attributes,
   );
-  let spacerCount = 0;
-  for (const c of node.children) if (c.kind === 'spacer') spacerCount++;
-
-  const gapTotal = Math.max(0, node.children.length - 1) * theme.colGap;
-  const contentHeight = baseHeights.reduce((acc, h) => acc + h, 0) + gapTotal;
-  const target = Math.max(availableHeight ?? 0, contentHeight);
-  const slack = Math.max(0, target - contentHeight);
-
-  // Vertical distribution: spacers win precedence (eat all slack); otherwise
-  // `justify=` shifts/spreads content; default is top-anchored.
-  const justify = getJustify(node.attributes);
-  const spacerHeight = spacerCount > 0 ? slack / spacerCount : 0;
-  const justifyActive = spacerCount === 0 && justify !== 'start' && slack > 0;
-
-  let cursorY = y;
-  let extraGapBetween = 0;
-  if (spacerCount > 0) {
-    cursorY = y;
-  } else if (justifyActive) {
-    const n = node.children.length;
-    if (justify === 'end') {
-      cursorY = y + slack;
-    } else if (justify === 'between') {
-      extraGapBetween = n > 1 ? slack / (n - 1) : 0;
-    } else {
-      // 'around' — equal space above and below each child (half-units at edges).
-      const unit = n > 0 ? slack / (2 * n) : 0;
-      cursorY = y + unit;
-      extraGapBetween = 2 * unit;
-    }
-  }
-
-  const children: LaidOutNode[] = [];
-  for (let i = 0; i < node.children.length; i++) {
-    const child = node.children[i]!;
-    if (child.kind === 'spacer') {
-      // A spacer occupies vertical slack but paints nothing; advance the cursor.
-      children.push(positionContainerChild(child, x, cursorY, colWidth, theme));
-      cursorY += spacerHeight;
-    } else {
-      const laidChild = positionContainerChild(child, x, cursorY, colWidth, theme);
-      children.push(laidChild);
-      cursorY += laidChild.height;
-    }
-    if (i < node.children.length - 1) cursorY += theme.colGap + extraGapBetween;
-  }
-  return { node, x, y, width: colWidth, height: Math.max(target, cursorY - y), children };
+  return { node, x, y, width: colWidth, height: flow.height, children: flow.children };
 }
 
 function positionList(
@@ -1987,9 +2210,22 @@ function positionGrid(
   y: number,
   width: number,
   theme: Theme,
+  availableHeight?: number,
 ): LaidOutNode {
-  void width;
-  const cellSize = preferredCellSize(node, theme);
+  const preferred = preferredCellSize(node, theme);
+  const gapX = Math.max(0, node.cols - 1) * theme.rowGap;
+  const gapY = Math.max(0, node.rows - 1) * theme.colGap;
+  const intrinsicW = node.cols * preferred.width + gapX;
+  const intrinsicH = node.rows * preferred.height + gapY;
+  // Honor the parent budget the way fill columns do: measure-time size stays
+  // intrinsic (hug windows unchanged); position-time tracks share the given
+  // width/height equally (`minmax(0, 1fr)` analog, including shrink).
+  const targetW = width > 0 ? width : intrinsicW;
+  const targetH = availableHeight !== undefined ? availableHeight : intrinsicH;
+  const cellSize = {
+    width: node.cols > 0 ? Math.max(0, (targetW - gapX) / node.cols) : 0,
+    height: node.rows > 0 ? Math.max(0, (targetH - gapY) / node.rows) : 0,
+  };
   const children: LaidOutNode[] = [];
 
   // Auto-flow tracker: walks cells L→R, T→B, skipping positions already
@@ -2035,8 +2271,8 @@ function positionGrid(
     node,
     x,
     y,
-    width: node.cols * cellSize.width + (node.cols - 1) * theme.rowGap,
-    height: node.rows * cellSize.height + (node.rows - 1) * theme.colGap,
+    width: targetW,
+    height: targetH,
     children,
   };
 }
@@ -2158,24 +2394,32 @@ function positionText(
   width: number,
   theme: Theme,
 ): LaidOutNode {
-  void width;
+  const intrinsic = textWidth(node.content, node.attributes, theme);
   return {
     node,
     x,
     y,
-    width: textWidth(node.content, node.attributes, theme),
+    width: width > 0 ? Math.min(intrinsic, width) : intrinsic,
     height: textLineHeight(node.attributes, theme),
     children: [],
   };
 }
 
-function positionButton(node: ButtonNode, x: number, y: number, theme: Theme): LaidOutNode {
+function positionButton(
+  node: ButtonNode,
+  x: number,
+  y: number,
+  theme: Theme,
+  maxWidth?: number,
+): LaidOutNode {
   const size = measureButton(node, theme);
+  const w =
+    maxWidth !== undefined && maxWidth > 0 ? Math.min(size.width, maxWidth) : size.width;
   return {
     node,
     x,
     y,
-    width: size.width,
+    width: w,
     height: size.height,
     children: [],
   };

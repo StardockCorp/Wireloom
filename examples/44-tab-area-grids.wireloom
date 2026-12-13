@@ -1,0 +1,27 @@
+# Generic tab-area tracks: 250px canvas, 4-up cards, 272px inspector.
+# Not product chrome — pair with 41–43 for the host shell.
+window "App" width=960 height=580:
+  row fill:
+    col:
+      row 250:
+        grid cols=4 rows=1:
+          cell "A"
+          cell "B"
+          cell "C"
+          cell "D"
+      row:
+        col:
+          panel:
+            text "Card 1"
+        col:
+          panel:
+            text "Card 2"
+        col:
+          panel:
+            text "Card 3"
+        col:
+          panel:
+            text "Card 4"
+    col 272:
+      panel:
+        text "Inspector"

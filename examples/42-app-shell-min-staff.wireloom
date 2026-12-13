@@ -1,0 +1,21 @@
+# Same shell with a 36px minimized bottom band instead of 224px.
+window "Clairvoyance" width=960 height=580:
+  row fill:
+    col 48:
+      panel:
+        text "Rail"
+    col 190:
+      panel:
+        text "Sidebar"
+        list:
+          item "Notes"
+          item "Canvas"
+    col:
+      tabs:
+        tab "CAM designs" active
+      row fill:
+        panel:
+          text "Active content"
+      row 36:
+        panel:
+          text "Staff"

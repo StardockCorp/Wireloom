@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="708" height="398" viewBox="0 0 708 398" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" width="708" height="398" viewBox="0 0 708 398" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14" id="23-progress-and-chart">
+<defs>
+<clipPath id="23-progress-and-chart-647a6ef3-track-clip-0" clipPathUnits="userSpaceOnUse">
+<rect x="16" y="250" width="676" height="120" />
+</clipPath>
+</defs>
 <rect x="0" y="0" width="708" height="398" fill="#ffffff" />
 <rect x="0.5" y="0.5" width="707" height="397" fill="none" stroke="#505050" stroke-width="1.25" />
 <line x1="0" y1="36" x2="708" y2="36" stroke="#b0b0b0" stroke-width="1" />
@@ -19,6 +24,7 @@
 <rect x="16" y="182" width="439.99999999999994" height="18" fill="#c28a3a" rx="9" />
 <text x="16" y="238" font-size="11" font-weight="700" letter-spacing="0.8" fill="#6b7078">CHARTS</text>
 <line x1="16" y1="242" x2="692" y2="242" stroke="#c4c4c4" stroke-width="1" opacity="0.6" />
+<g clip-path="url(#23-progress-and-chart-647a6ef3-track-clip-0)">
 <rect x="16.5" y="250.5" width="219" height="119" fill="#fafbfc" stroke="#c79a2e" stroke-width="1" stroke-dasharray="4 3" rx="3" />
 <rect x="40.25" y="310" width="24.5" height="32" fill="#c79a2e" opacity="0.75" />
 <rect x="89.25" y="282" width="24.5" height="60" fill="#c79a2e" opacity="0.75" />
@@ -37,4 +43,5 @@
 <circle cx="582" cy="302" r="40" fill="#3f8f5c" opacity="0.75" />
 <path d="M 582 302 L 582 262 A 40 40 0 0 1 616.6410161513776 322 Z" fill="#ffffff" opacity="0.7" />
 <text x="582" y="362" text-anchor="middle" font-size="12" fill="#7a7f87">Equity split</text>
+</g>
 </svg>

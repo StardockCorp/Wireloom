@@ -13,7 +13,7 @@ describe('svg renderer — example corpus', () => {
   for (const file of exampleFiles) {
     it(`renders ${file} to stable SVG matching the golden snapshot`, async () => {
       const src = readFileSync(join(examplesDir, file), 'utf8');
-      const svg = renderWireframe(src);
+      const svg = renderWireframe(src, { id: file.replace('.wireloom', '') });
       // Pretty-print one top-level element per line for easier diffing.
       const pretty = svg.replace(/></g, '>\n<');
       await expect(pretty).toMatchFileSnapshot(
@@ -24,8 +24,8 @@ describe('svg renderer — example corpus', () => {
 
   it('produces identical output for the same source on repeated calls', () => {
     const src = readFileSync(join(examplesDir, '02-login-form.wireloom'), 'utf8');
-    const a = renderWireframe(src);
-    const b = renderWireframe(src);
+    const a = renderWireframe(src, { id: '02-login-form' });
+    const b = renderWireframe(src, { id: '02-login-form' });
     expect(a).toBe(b);
   });
 
@@ -82,7 +82,7 @@ describe('svg renderer — dark theme fidelity', () => {
   for (const file of darkTargets) {
     it(`renders ${file} correctly in dark theme`, async () => {
       const src = readFileSync(join(examplesDir, `${file}.wireloom`), 'utf8');
-      const svg = renderWireframe(src, { theme: 'dark' });
+      const svg = renderWireframe(src, { theme: 'dark', id: file });
       const pretty = svg.replace(/></g, '>\n<');
       await expect(pretty).toMatchFileSnapshot(
         join(__dirname, 'fixtures', 'dark', `${file}.svg`),

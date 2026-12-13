@@ -48,17 +48,18 @@ Every source must start with a single `window` root. In v0.4.1, one or more `ann
 
 | Primitive   | Children?                   | Positional args            | Purpose |
 |-------------|-----------------------------|----------------------------|---------|
-| `window`    | Yes                         | optional title string      | Root container. Exactly one per source. |
+| `window`    | Yes                         | optional title string      | Root container. Exactly one per source. Optional `width=`/`height=` pixel viewport. **v0.7.2** |
 | `header`    | Yes                         | —                          | Top chrome band (title-level content). |
 | `footer`    | Yes                         | —                          | Bottom chrome band (actions), or optional last child of a `slot`. |
 | `panel`     | Yes                         | —                          | Bordered dashed content container. |
 | `section`   | Yes                         | required title string      | Labeled container with small-caps title band. Supports `badge="…"`, `accent=`. |
 | `tabs`      | Yes (`tab` children only)   | —                          | Tab-bar container. |
-| `row`       | Yes                         | —                          | Horizontal flow. Supports `align=left|center|right`. |
+| `row`       | Yes                         | optional pixel height or `fill` | Horizontal flow. Supports `align=left|center|right`. Height positional mirrors `col` width: `row 224` is a fixed band, `row fill` takes leftover vertical space. Default hugs content. **v0.7.2** |
 | `col`       | Yes                         | optional pixel width or `fill` | Vertical flow. Default is `fill` when no width given. |
+| `field`     | Yes                         | optional string label       | Compatibility form group. Normalizes to a fill-width `col`; an optional label becomes leading text. **v0.7.1** |
 | `list`      | Yes (`item`/`slot` only)    | —                          | Vertical list container. |
 | `slot`      | Yes                         | required title string      | Titled bordered card. Supports `active` flag, `state=`, `accent=`, optional trailing `footer:` child. |
-| `grid`      | Yes (`cell` children only)  | —                          | Fixed `cols=N rows=M` grid. Cells auto-flow or take explicit `row=`/`col=`. **v0.4** |
+| `grid`      | Yes (`cell` children only)  | —                          | Fixed `cols=N rows=M` grid. Cells auto-flow or take explicit `row=`/`col=`. Position-time tracks fill the parent budget equally when one exists. **v0.4** / **v0.7.2** |
 | `resourcebar` | Yes (`resource` children only) | —                      | Horizontal resource strip for game-UI headers. **v0.4** |
 | `stats`     | Yes (`stat` children only)  | —                          | Terse inline stat strip (LABEL value). **v0.4** |
 | `navbar`    | Yes (`leading:`/`trailing:` only) | —                    | Top chrome band with `leading:` and `trailing:` slots on one line. Direct child of `window` only, mutually exclusive with `header`. **v0.50** |
@@ -74,7 +75,7 @@ Every source must start with a single `window` root. In v0.4.1, one or more `ann
 | `item`      | required string text       | Bulleted list item. |
 | `text`      | required string content    | Static text. Typography attrs. Optional `accent=` to mark polarity (good/bad/warn). **v0.5.2** |
 | `button`    | required string label      | Clickable action. `primary`, `disabled`, `badge="…"`, `accent=`, `icon="<name>"` (leading inline glyph; empty label = icon-only). **v0.5.2** |
-| `input`     | —                          | Text input. `placeholder=`, `type=`, `disabled`. |
+| `input`     | optional placeholder string | Text input. `input "Search"` is shorthand for `input placeholder="Search"`; also supports `type=`, `disabled`. |
 | `combo`     | optional string label      | Dropdown. `value=`, `options=`, `disabled`. |
 | `slider`    | —                          | Range control. Required `range=N-M` and `value=K`. Optional `label=`. |
 | `kv`        | required label + value strings | Right-aligned label/value row. Typography attrs on value. Optional `icon="<name>"` (leading glyph) and `accent=` (applied to the value side, e.g. `+15%` → success). **v0.5.2** |
@@ -101,6 +102,11 @@ Attributes come after positional args, before the optional `:` that opens a chil
 - **Identifier values**: `type=password`, `weight=bold`, `align=right`
 - **Bare flags**: `primary`, `disabled`, `active`, `bold`, `italic`, `muted`
 
+### Viewport and vertical fill (v0.7.2)
+
+App shells need a height budget the way columns already need a width budget. `window width=960 height=580` sizes the frame; `row fill` inside a column (or as the window body) takes leftover height; `row 224` is a fixed band. Adjacent `col` children of a budgeted row stretch to that row height so a rail/sidebar shares an edge with content + a bottom band. Fill columns may shrink below `colFillMinWidth` when the window width is explicit. Overflow clips to the window rect. Existing hug-content sources are unchanged. A `grid` in a viewport or `row 250` stretches tracks across that budget (`minmax(0,1fr)` analog); hug grids stay intrinsic. Staff-right is a `col 272` beside fill content under the tab strip, not a fourth workspace rail.
+
+
 ### Typography on `text` and `kv` (v-value)
 
 | Shorthand flag | Full form            |
@@ -125,7 +131,7 @@ Combine freely: `text "Heading" bold size=large`, `kv "Net" "+235 bc" bold`.
 | `fill`    | `col` width positional  | Identifier. Distributes row slack. Bare `col:` also defaults to `fill`. |
 | `state=…` | `slot`, `cell` (**v0.4**) | `locked`, `available`, `active`, `purchased`, `maxed`, `growing`, `ripe`, `withering`, `cashed`. Distinct border/fill/text; `locked`/`purchased`/`ripe`/`maxed` paint a corner glyph. |
 | `accent=…` | `slot`, `section`, `cell`, `button`, `icon` (**v0.4**); `text`, `kv` value, `stat` value (**v0.5.2**) | `research`, `military`, `industry`, `wealth`, `approval`, `warning`, `danger`, `success`. Themed color applied to borders/fills/text. On `text`/`kv`/`stat` use it for polarity — `success` for "+15%", `danger` for "-10%", `warning` for "Low Crime". |
-| `icon="…"` | `button`, `kv`, `stat` (**v0.5.2**) | Named-library icon glyph painted as a leading mark before the label. On `button`, an empty label string (`button "" icon=search`) renders an icon-only button. Unknown names fall back to a boxed first letter. |
+| `icon="…"` / `icon=…` | `button`, `kv`, `stat`, `chip`, `resource`, `tabitem`, `node`, `crumb` | Named-library icon glyph painted as a leading mark before the label. Accepts quoted strings (`icon="search"`) or bare identifiers (`icon=search`). On `button`, an empty label string (`button "" icon=search`) renders an icon-only button. Unknown names fall back to a boxed first letter. |
 | `cols=N rows=M` | `grid` (**v0.4**) | Required. Defines the grid shape. |
 | `row=N col=M`   | `cell` (**v0.4**) | 1-indexed explicit placement. Otherwise cells auto-flow L→R, T→B. |
 | `value=N max=M label="…"` | `progress` (**v0.4**) | `value`/`max` required for a filled bar; `label` optional. |
@@ -248,13 +254,13 @@ window "Files":
     crumb "src"
 ```
 
-### `chip` — filter pills, tag lists, selected items
+### `chip` (alias: `badge`) — filter pills, tag lists, selected items
 
-Standalone pill. Distinct from the `badge=` attribute (which attaches to section headers / buttons).
+Standalone pill. Distinct from the `badge=` attribute (which attaches to section headers / tabs / buttons), though standalone `badge "…"` is also accepted as an alias of `chip "…"`.
 
 | Primitive | Positional | Flags | Attributes |
 |-----------|-----------|-------|-----------|
-| `chip` | required label string | `closable` (renders × glyph), `selected` | `accent=`, `icon="<name>"` |
+| `chip` / `badge` | required label string | `closable` (renders × glyph), `selected` | `accent=`, `icon="<name>"` or `icon=<name>` |
 
 ```wireloom
 window "Filters":
@@ -526,20 +532,20 @@ window "Notes":
     tabitem "Profile" icon="leader"
 ```
 
-### 2. Detail view: `navbar` (backbutton + actions) + `header large:`
+### 2. Detail view: `navbar` with `leading:`, `center:`, and `trailing:`
 
-One level deeper. Back button on the left, actions on the right, large title underneath identifies the current record.
+One level deeper. Back button on the left, title in `center:`, actions on the right. Never pair `navbar:` with `header:` in the same window — they share the top chrome band.
 
 ```wireloom
 window:
   navbar:
     leading:
       backbutton "Notes"
+    center:
+      text "Q2 Review" bold
     trailing:
       button "Share"
       button "Edit" primary
-  header large:
-    text "Q2 Review"
   panel:
     text "Revenue up 18% QoQ. Plan review scheduled for May 7."
     text "Draft saved 2 minutes ago" muted
@@ -573,10 +579,10 @@ window "Documents":
   navbar:
     leading:
       backbutton "Files"
+    center:
+      text "Budget 2026.xlsx" bold
     trailing:
       button "Edit"
-  header:
-    text "Budget 2026.xlsx" bold
   panel:
     text "Last modified 2 hours ago" muted
   sheet position=center title="Delete file?":

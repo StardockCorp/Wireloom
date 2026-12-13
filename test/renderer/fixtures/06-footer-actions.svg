@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300.8" height="192" viewBox="0 0 300.8 192" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" width="300.8" height="192" viewBox="0 0 300.8 192" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14" id="06-footer-actions">
 <rect x="0" y="0" width="300.8" height="192" fill="#ffffff" />
 <rect x="0.5" y="0.5" width="299.8" height="191" fill="none" stroke="#505050" stroke-width="1.25" />
 <line x1="0" y1="36" x2="300.8" y2="36" stroke="#b0b0b0" stroke-width="1" />

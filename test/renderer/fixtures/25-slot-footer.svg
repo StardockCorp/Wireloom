@@ -1,8 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="777.3714285714286" height="203.14285714285714" viewBox="0 0 777.3714285714286 203.14285714285714" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" width="777.3714285714286" height="203.14285714285714" viewBox="0 0 777.3714285714286 203.14285714285714" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="14" id="25-slot-footer">
+<defs>
+<clipPath id="25-slot-footer-33cc4d65-track-clip-0" clipPathUnits="userSpaceOnUse">
+<rect x="16" y="52" width="745.3714285714286" height="135.14285714285714" />
+</clipPath>
+</defs>
 <rect x="0" y="0" width="777.3714285714286" height="203.14285714285714" fill="#ffffff" />
 <rect x="0.5" y="0.5" width="776.3714285714286" height="202.14285714285714" fill="none" stroke="#505050" stroke-width="1.25" />
 <line x1="0" y1="36" x2="777.3714285714286" y2="36" stroke="#b0b0b0" stroke-width="1" />
 <text x="388.6857142857143" y="23.333333333333332" text-anchor="middle" font-size="16" font-weight="600" fill="#2d2d2d">Oligarchy — Investments</text>
+<g clip-path="url(#25-slot-footer-33cc4d65-track-clip-0)">
 <rect x="16.5" y="52.5" width="370.7714285714286" height="134.14285714285714" fill="#edf4e2" stroke="#c28a3a" stroke-width="1" rx="4" />
 <text x="26" y="77.4" font-weight="600" fill="#44552a">Corellian Shipyards</text>
 <text x="26" y="107" font-size="12" letter-spacing="0.5" fill="#7a7f87">YIELD</text>
@@ -35,5 +41,6 @@
 <g opacity="1">
 <rect x="669.4714285714285" y="145.64285714285714" width="81.4" height="31" fill="#3f8f5c" stroke="#3f8f5c" stroke-width="1.25" rx="3" />
 <text x="710.1714285714286" y="165.8095238095238" text-anchor="middle" font-weight="500" fill="#ffffff">Harvest</text>
+</g>
 </g>
 </svg>

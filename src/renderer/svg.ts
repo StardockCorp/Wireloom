@@ -79,16 +79,25 @@ export function emitSvg(
     svgAttrs.push(`id="${escapeAttr(options.id)}"`);
   }
 
+  emitClipSeq = 0;
+  emitClipDefs = [];
+  emitClipNs = clipNamespace(options);
+
   parts.push(`<svg ${svgAttrs.join(' ')}>`);
-  parts.push(
+  const body: string[] = [];
+  body.push(
     `<rect x="0" y="0" width="${width}" height="${height}" fill="${theme.background}" />`,
   );
 
-  emitNode(doc.root, theme, parts);
+  emitNode(doc.root, theme, body, options);
 
   for (const a of doc.annotations) {
-    emitAnnotation(a, theme, parts);
+    emitAnnotation(a, theme, body);
   }
+  if (emitClipDefs.length > 0) {
+    parts.push(`<defs>${emitClipDefs.join('')}</defs>`);
+  }
+  parts.push(...body);
 
   parts.push('</svg>');
   return parts.join('');
@@ -121,11 +130,11 @@ function emitAnnotation(a: LaidAnnotation, theme: Theme, out: string[]): void {
 // Dispatch
 // ---------------------------------------------------------------------------
 
-function emitNode(laid: LaidOutNode, theme: Theme, out: string[]): void {
+function emitNode(laid: LaidOutNode, theme: Theme, out: string[], options: EmitOptions = {}, nestedClip = false): void {
   const kind = laid.node.kind;
   switch (kind) {
     case 'window':
-      emitWindow(laid, theme, out);
+      emitWindow(laid, theme, out, options);
       break;
     case 'header':
     case 'footer':
@@ -141,10 +150,10 @@ function emitNode(laid: LaidOutNode, theme: Theme, out: string[]): void {
       for (const c of laid.children) emitNode(c, theme, out);
       break;
     case 'panel':
-      emitPanel(laid, theme, out);
+      emitPanel(laid, theme, out, nestedClip);
       break;
     case 'section':
-      emitSection(laid, theme, out);
+      emitSection(laid, theme, out, nestedClip);
       break;
     case 'tabs':
       emitTabs(laid, theme, out);
@@ -159,9 +168,12 @@ function emitNode(laid: LaidOutNode, theme: Theme, out: string[]): void {
       emitTabItem(laid, theme, out);
       break;
     case 'row':
-    case 'col':
-      for (const c of laid.children) emitNode(c, theme, out);
+    case 'col': {
+      const clipped = beginTrackClip(laid, out);
+      for (const c of laid.children) emitNode(c, theme, out, options, nestedClip || clipped);
+      if (clipped) out.push('</g>');
       break;
+    }
     case 'list':
       emitList(laid, theme, out);
       break;
@@ -344,7 +356,9 @@ function emitSheetPanel(
     );
   }
 
+  const clipped = beginBoxClip(panel, out, 'sheet');
   for (const c of panel.children) emitNode(c, theme, out);
+  if (clipped) out.push('</g>');
 }
 
 /**
@@ -842,7 +856,64 @@ function emitStatus(laid: LaidOutNode, theme: Theme, out: string[]): void {
 // Structural containers
 // ---------------------------------------------------------------------------
 
-function emitWindow(laid: LaidOutNode, theme: Theme, out: string[]): void {
+function fnv1aHex(s: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+let anonClipNsSeq = 0;
+let emitClipSeq = 0;
+let emitClipNs = 'wl';
+let emitClipDefs: string[] = [];
+
+function clipNamespace(options: EmitOptions): string {
+  if (options.id === undefined) {
+    return `wl-anon-${anonClipNsSeq++}`;
+  }
+  const raw = options.id;
+  const slug = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+  return `${slug || 'id'}-${fnv1aHex(raw)}`;
+}
+
+function windowClipId(_options: EmitOptions, laid: LaidOutNode): string {
+  return `${emitClipNs}-win-clip-${Math.round(laid.x)}-${Math.round(laid.y)}`;
+}
+
+function shouldClipTrack(laid: LaidOutNode): boolean {
+  if (laid.width <= 0 || laid.height <= 0) return false;
+  const n = laid.node;
+  if (n.kind === 'row') {
+    // Hug rows still get an assigned box at position time; clip so in-flow
+    // children cannot paint past the parent (sheet actions, long text).
+    return true;
+  }
+  if (n.kind === 'col') {
+    const w = (n as { width?: { kind: string } }).width;
+    return w?.kind === 'fill';
+  }
+  return false;
+}
+
+function beginBoxClip(laid: LaidOutNode, out: string[], kind: string): boolean {
+  if (laid.width <= 0 || laid.height <= 0) return false;
+  const id = `${emitClipNs}-${kind}-clip-${emitClipSeq++}`;
+  emitClipDefs.push(
+    `<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><rect x="${laid.x}" y="${laid.y}" width="${laid.width}" height="${laid.height}" /></clipPath>`,
+  );
+  out.push(`<g clip-path="url(#${id})">`);
+  return true;
+}
+
+function beginTrackClip(laid: LaidOutNode, out: string[]): boolean {
+  if (!shouldClipTrack(laid)) return false;
+  return beginBoxClip(laid, out, 'track');
+}
+
+function emitWindow(laid: LaidOutNode, theme: Theme, out: string[], options: EmitOptions = {}): void {
   const node = laid.node as WindowNode;
   out.push(
     `<rect x="${laid.x + 0.5}" y="${laid.y + 0.5}" width="${laid.width - 1}" height="${laid.height - 1}" ` +
@@ -861,7 +932,18 @@ function emitWindow(laid: LaidOutNode, theme: Theme, out: string[]): void {
         `fill="${theme.textColor}">${escapeText(node.title)}</text>`,
     );
   }
+  const constrained =
+    getAttrNumber(node.attributes, 'width') !== undefined ||
+    getAttrNumber(node.attributes, 'height') !== undefined;
+  if (constrained) {
+    const clipId = windowClipId(options, laid);
+    emitClipDefs.push(
+      `<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><rect x="${laid.x}" y="${laid.y}" width="${laid.width}" height="${laid.height}" /></clipPath>`,
+    );
+    out.push(`<g clip-path="url(#${clipId})">`);
+  }
   for (const c of laid.children) emitNode(c, theme, out);
+  if (constrained) out.push('</g>');
 }
 
 function emitChromeBand(
@@ -913,16 +995,18 @@ function emitNavbar(laid: LaidOutNode, theme: Theme, out: string[]): void {
   for (const c of laid.children) emitNode(c, theme, out);
 }
 
-function emitPanel(laid: LaidOutNode, theme: Theme, out: string[]): void {
+function emitPanel(laid: LaidOutNode, theme: Theme, out: string[], nestedClip = false): void {
   out.push(
     `<rect x="${laid.x + 0.5}" y="${laid.y + 0.5}" width="${laid.width - 1}" height="${laid.height - 1}" ` +
       `fill="none" stroke="${theme.panelBorderColor}" stroke-width="${theme.panelStrokeWidth}" ` +
       `stroke-dasharray="${theme.panelStrokeDasharray}" rx="2" />`,
   );
-  for (const c of laid.children) emitNode(c, theme, out);
+  const clipped = nestedClip && beginBoxClip(laid, out, 'panel');
+  for (const c of laid.children) emitNode(c, theme, out, {}, nestedClip);
+  if (clipped) out.push('</g>');
 }
 
-function emitSection(laid: LaidOutNode, theme: Theme, out: string[]): void {
+function emitSection(laid: LaidOutNode, theme: Theme, out: string[], nestedClip = false): void {
   const node = laid.node as SectionNode;
   const titleY = laid.y + theme.sectionTitleHeight - 4;
   const accent = getAccent(node.attributes, theme);
@@ -956,7 +1040,9 @@ function emitSection(laid: LaidOutNode, theme: Theme, out: string[]): void {
       `stroke="${accent ?? theme.dividerColor}" stroke-width="${theme.dividerStrokeWidth}" opacity="${accent ? '0.8' : '0.6'}" />`,
   );
 
-  for (const c of laid.children) emitNode(c, theme, out);
+  const clipped = nestedClip && beginBoxClip(laid, out, 'section');
+  for (const c of laid.children) emitNode(c, theme, out, {}, nestedClip);
+  if (clipped) out.push('</g>');
 }
 
 function emitTabs(laid: LaidOutNode, theme: Theme, out: string[]): void {

@@ -24,6 +24,7 @@ import type {
   ChipNode,
   ColNode,
   ColWidth,
+  RowHeight,
   ComboNode,
   ContainerChild,
   CrumbNode,
@@ -83,7 +84,8 @@ import { tokenize, type Token, type TokenKind } from './lexer.js';
 
 type AttrSpec =
   | { kind: 'string' }
-  | { kind: 'number' }
+  | { kind: 'stringOrIdent' }
+  | { kind: 'number'; units?: 'px'; minExclusive?: number }
   | { kind: 'range' }
   | { kind: 'ident' }
   | { kind: 'enum'; values: readonly string[] };
@@ -108,6 +110,17 @@ const ACCENT_VALUES = [
   'danger',
   'success',
 ] as const;
+
+/**
+ * Compatibility aliases for strategy-game domain names that exist in the icon
+ * library (`influence`, `computation`) so authors do not trip on icon-vs-accent
+ * vocabulary drift. Normalized to canonical accent values in the AST.
+ */
+const ACCENT_ALIASES: Record<string, (typeof ACCENT_VALUES)[number]> = {
+  influence: 'approval',
+  compute: 'research',
+  computation: 'research',
+};
 /**
  * Unified state enum for slots and cells. Covers tier/lifecycle UIs —
  * e.g. Matrix sectors (locked/available/purchased/maxed) and Oligarchy
@@ -135,7 +148,13 @@ const SHEET_POSITION_VALUES = ['bottom', 'center'] as const;
 const UNIVERSAL_ID_SPEC: AttrSpec = { kind: 'string' };
 
 const ATTR_RULES: Record<string, AttrRules> = {
-  window: { attrs: {}, flags: [] },
+  window: {
+    attrs: {
+      width: { kind: 'number', units: 'px', minExclusive: 0 },
+      height: { kind: 'number', units: 'px', minExclusive: 0 },
+    },
+    flags: [],
+  },
   header: { attrs: {}, flags: ['large'] },
   footer: { attrs: {}, flags: [] },
   navbar: { attrs: {}, flags: [] },
@@ -165,7 +184,7 @@ const ATTR_RULES: Record<string, AttrRules> = {
   tabbar: { attrs: {}, flags: [] },
   tabitem: {
     attrs: {
-      icon: { kind: 'string' },
+      icon: { kind: 'stringOrIdent' },
       badge: { kind: 'string' },
     },
     flags: ['selected', 'disabled'],
@@ -179,6 +198,12 @@ const ATTR_RULES: Record<string, AttrRules> = {
   },
   spacer: { attrs: {}, flags: [] },
   col: {
+    attrs: {
+      justify: { kind: 'enum', values: JUSTIFY_VALUES },
+    },
+    flags: [],
+  },
+  field: {
     attrs: {
       justify: { kind: 'enum', values: JUSTIFY_VALUES },
     },
@@ -215,14 +240,14 @@ const ATTR_RULES: Record<string, AttrRules> = {
     attrs: {
       name: { kind: 'string' },
       value: { kind: 'string' },
-      icon: { kind: 'string' },
+      icon: { kind: 'stringOrIdent' },
     },
     flags: [],
   },
   stats: { attrs: {}, flags: [] },
   stat: {
     attrs: {
-      icon: { kind: 'string' },
+      icon: { kind: 'stringOrIdent' },
       accent: { kind: 'enum', values: ACCENT_VALUES },
     },
     flags: ['bold', 'muted'],
@@ -238,7 +263,7 @@ const ATTR_RULES: Record<string, AttrRules> = {
   button: {
     attrs: {
       badge: { kind: 'string' },
-      icon: { kind: 'string' },
+      icon: { kind: 'stringOrIdent' },
       accent: { kind: 'enum', values: ACCENT_VALUES },
     },
     flags: ['primary', 'disabled'],
@@ -273,7 +298,7 @@ const ATTR_RULES: Record<string, AttrRules> = {
     attrs: {
       weight: { kind: 'enum', values: WEIGHT_VALUES },
       size: { kind: 'enum', values: SIZE_VALUES },
-      icon: { kind: 'string' },
+      icon: { kind: 'stringOrIdent' },
       accent: { kind: 'enum', values: ACCENT_VALUES },
     },
     flags: ['bold', 'italic', 'muted'],
@@ -288,7 +313,7 @@ const ATTR_RULES: Record<string, AttrRules> = {
   },
   icon: {
     attrs: {
-      name: { kind: 'string' },
+      name: { kind: 'stringOrIdent' },
       accent: { kind: 'enum', values: ACCENT_VALUES },
     },
     flags: [],
@@ -322,7 +347,7 @@ const ATTR_RULES: Record<string, AttrRules> = {
   },
   tree: { attrs: {}, flags: [] },
   treeNode: {
-    attrs: { icon: { kind: 'string' } },
+    attrs: { icon: { kind: 'stringOrIdent' } },
     flags: ['collapsed', 'selected'],
   },
   checkbox: {
@@ -346,7 +371,7 @@ const ATTR_RULES: Record<string, AttrRules> = {
   separator: { attrs: {}, flags: [] },
   chip: {
     attrs: {
-      icon: { kind: 'string' },
+      icon: { kind: 'stringOrIdent' },
       accent: { kind: 'enum', values: ACCENT_VALUES },
     },
     flags: ['closable', 'selected'],
@@ -360,7 +385,7 @@ const ATTR_RULES: Record<string, AttrRules> = {
   },
   breadcrumb: { attrs: {}, flags: [] },
   crumb: {
-    attrs: { icon: { kind: 'string' } },
+    attrs: { icon: { kind: 'stringOrIdent' } },
     flags: [],
   },
   spinner: { attrs: {}, flags: [] },
@@ -380,6 +405,7 @@ const ATTR_RULES: Record<string, AttrRules> = {
 const VALID_PRIMITIVES = new Set([
   ...Object.keys(ATTR_RULES).filter((k) => k !== 'treeNode' && k !== 'slotFooter'),
   'node',
+  'badge',
 ]);
 
 /** Primitives allowed as direct children of a general container (panel/section/row/col/slot/header/footer). */
@@ -389,6 +415,7 @@ const CONTAINER_CHILD_PRIMITIVES = new Set([
   'tabs',
   'row',
   'col',
+  'field',
   'list',
   'slot',
   'grid',
@@ -414,6 +441,7 @@ const CONTAINER_CHILD_PRIMITIVES = new Set([
   'radio',
   'toggle',
   'chip',
+  'badge',
   'avatar',
   'spinner',
   'status',
@@ -423,7 +451,7 @@ const CONTAINER_CHILD_PRIMITIVES = new Set([
 const LIST_CHILD_PRIMITIVES = new Set(['item', 'slot']);
 
 const PRIMITIVE_LIST_HUMAN =
-  'window, header, footer, navbar, leading, center, trailing, tabbar, tabitem, sheet, panel, section, tabs, tab, row, col, list, item, slot, segmented, segment, grid, cell, resourcebar, resource, stats, stat, text, button, backbutton, input, combo, slider, kv, image, icon, divider, spacer, progress, chart, tree, node, menubar, menu, menuitem, separator, chip, avatar, breadcrumb, crumb, spinner, status';
+  'window, header, footer, navbar, leading, center, trailing, tabbar, tabitem, sheet, panel, section, tabs, tab, row, col, field, list, item, slot, segmented, segment, grid, cell, resourcebar, resource, stats, stat, text, button, backbutton, input, combo, slider, kv, image, icon, divider, spacer, progress, chart, tree, node, menubar, menu, menuitem, separator, chip, badge, avatar, breadcrumb, crumb, spinner, status';
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -731,7 +759,7 @@ class Parser {
     }
     if (name === 'spacer') {
       throw new WireloomError(
-        '"spacer" may only appear inside "row", "col", or "footer"',
+        '"spacer" may only appear inside "row", "col", "header", or "footer"',
         head.line,
         head.column,
       );
@@ -772,7 +800,7 @@ class Parser {
     const position = positionOf(head);
     const attributes = this.parseAttributes('header');
     const hasChildren = this.parseTerminator('header', head);
-    const children = hasChildren ? this.parseContainerChildren() : [];
+    const children = hasChildren ? this.parseChildrenAllowingSpacer() : [];
     return { kind: 'header', attributes, children, position };
   }
 
@@ -909,8 +937,12 @@ class Parser {
       }
       const name = head.identValue ?? head.raw;
       if (name !== 'tabitem') {
+        const hint =
+          name === 'tab'
+            ? ' — use "tabitem" inside "tabbar", or "tabs:" for "tab"'
+            : '';
         throw new WireloomError(
-          `"tabbar" accepts only "tabitem" children (got "${name}")`,
+          `"tabbar" accepts only "tabitem" children (got "${name}")${hint}`,
           head.line,
           head.column,
         );
@@ -999,6 +1031,8 @@ class Parser {
         return this.parseRow();
       case 'col':
         return this.parseCol();
+      case 'field':
+        return this.parseField();
       case 'list':
         return this.parseList();
       case 'slot':
@@ -1048,6 +1082,7 @@ class Parser {
       case 'toggle':
         return this.parseToggle();
       case 'chip':
+      case 'badge':
         return this.parseChip();
       case 'avatar':
         return this.parseAvatar();
@@ -1162,8 +1197,12 @@ class Parser {
       }
       const name = head.identValue ?? head.raw;
       if (name !== 'tab') {
+        const hint =
+          name === 'tabitem'
+            ? ' — use "tab" inside "tabs", or "tabbar:" for "tabitem"'
+            : '';
         throw new WireloomError(
-          `"tabs" accepts only "tab" children (got "${name}")`,
+          `"tabs" accepts only "tab" children (got "${name}")${hint}`,
           head.line,
           head.column,
         );
@@ -1189,6 +1228,28 @@ class Parser {
   private parseRow(): RowNode {
     const head = this.consume();
     const position = positionOf(head);
+
+    let height: RowHeight | undefined;
+
+    // Optional height positional: pixel NUMBER or the bare identifier `fill`.
+    // Default is hug-content (omitted). Percent / fr are grammar errors.
+    const next = this.peek();
+    if (next.kind === 'number') {
+      const tok = this.consume();
+      const unit = tok.unit ?? 'px';
+      if (unit !== 'px') {
+        throw new WireloomError(
+          `"row" positional height must be a pixel number or "fill"; got "${tok.raw}"`,
+          tok.line,
+          tok.column,
+        );
+      }
+      height = { kind: 'length', value: tok.numericValue ?? 0, unit: 'px' };
+    } else if (next.kind === 'ident' && next.identValue === 'fill') {
+      this.consume();
+      height = { kind: 'fill' };
+    }
+
     const attributes = this.parseAttributes('row');
     const hasChildren = this.parseTerminator('row', head);
     const children = hasChildren ? this.parseChildrenAllowingSpacer() : [];
@@ -1207,12 +1268,14 @@ class Parser {
         head.column,
       );
     }
-    return { kind: 'row', attributes, children, position };
+    const node: RowNode = { kind: 'row', attributes, children, position };
+    if (height !== undefined && height.kind !== 'hug') node.height = height;
+    return node;
   }
 
   /**
    * Parse children for a flex container that accepts `spacer` (flex gap — v0.5).
-   * Used by `row`, `col`, and the `footer` chrome band. Kept as a separate pass
+   * Used by `row`, `col`, and the `header`/`footer` chrome bands. Kept as a separate pass
    * so spacer stays grammar-restricted to these containers without widening the
    * general container-child union (`parseContainerChild` still rejects spacer).
    */
@@ -1270,6 +1333,27 @@ class Parser {
     return { kind: 'col', width, attributes, children, position };
   }
 
+  /** Compatibility syntax for AI-generated labeled form groups. Canonical AST is a col. */
+  private parseField(): ColNode {
+    const head = this.consume();
+    const position = positionOf(head);
+    let labelToken: Token | undefined;
+    if (this.peek().kind === 'string') labelToken = this.consume();
+
+    const attributes = this.parseAttributes('field');
+    const hasChildren = this.parseTerminator('field', head);
+    const children = hasChildren ? this.parseChildrenAllowingSpacer() : [];
+    if (labelToken) {
+      children.unshift({
+        kind: 'text',
+        content: labelToken.stringValue ?? '',
+        attributes: [],
+        position: positionOf(labelToken),
+      });
+    }
+    return { kind: 'col', width: { kind: 'fill' }, attributes, children, position };
+  }
+
   // --- List / Item / Slot ---------------------------------------------------
 
   private parseList(): ListNode {
@@ -1294,8 +1378,12 @@ class Parser {
       }
       const name = head.identValue ?? head.raw;
       if (!LIST_CHILD_PRIMITIVES.has(name)) {
+        const fixHint =
+          name === 'kv' || name === 'text' || name === 'row' || name === 'col'
+            ? ` — put "${name}" directly in a "section:" or "col:", wrap it in a "slot \\"Title\\":", or use "item \\"…\\"" for bulleted rows`
+            : ' — wrap custom content in a "slot \\"Title\\":" or use "item \\"…\\""';
         throw new WireloomError(
-          `"list" accepts only "item" or "slot" children (got "${name}")`,
+          `"list" accepts only "item" or "slot" children (got "${name}")${fixHint}`,
           head.line,
           head.column,
         );
@@ -1424,7 +1512,20 @@ class Parser {
   private parseInput(): InputNode {
     const head = this.consume();
     const position = positionOf(head);
+    const placeholderToken = this.peek().kind === 'string' ? this.consume() : undefined;
     const attributes = this.parseAttributes('input');
+    if (placeholderToken) {
+      attributes.unshift({
+        kind: 'pair',
+        key: 'placeholder',
+        value: {
+          kind: 'string',
+          value: placeholderToken.stringValue ?? '',
+          position: positionOf(placeholderToken),
+        },
+        position: positionOf(placeholderToken),
+      });
+    }
     this.parseLeafTerminator('input', head);
     return { kind: 'input', attributes, position };
   }
@@ -1824,8 +1925,9 @@ class Parser {
       } else if (name === 'menu') {
         children.push(this.parseMenu());
       } else {
+        const hint = name === 'item' ? ' — use "menuitem" inside "menu"' : '';
         throw new WireloomError(
-          `"menu" accepts only "menuitem", "separator", or nested "menu" (got "${name}")`,
+          `"menu" accepts only "menuitem", "separator", or nested "menu" (got "${name}")${hint}`,
           head.line,
           head.column,
         );
@@ -2012,26 +2114,36 @@ class Parser {
   private parseToggle(): ToggleNode {
     const head = this.consume();
     const position = positionOf(head);
-    const label = this.expectKind(
-      'string',
-      '"toggle" requires a label string (e.g., toggle "Dark mode" on)',
-    ).stringValue ?? '';
+    const next = this.peek();
+    const isLabelFreeShorthand =
+      next.kind === 'ident' &&
+      (next.identValue === 'on' ||
+        next.identValue === 'off' ||
+        next.identValue === 'disabled' ||
+        next.identValue === 'label-right');
+    const label = isLabelFreeShorthand
+      ? ''
+      : (this.expectKind(
+          'string',
+          '"toggle" requires a label string (e.g., toggle "Dark mode" on)',
+        ).stringValue ?? '');
     const attributes = this.parseAttributes('toggle');
     this.parseLeafTerminator('toggle', head);
     return { kind: 'toggle', label, attributes, position };
   }
 
-  // --- Chip / avatar -------------------------------------------------------
+  // --- Chip / badge / avatar -----------------------------------------------
 
   private parseChip(): ChipNode {
     const head = this.consume();
+    const keyword = head.identValue ?? 'chip';
     const position = positionOf(head);
     const label = this.expectKind(
       'string',
-      '"chip" requires a label string (e.g., chip "Filter")',
+      `"${keyword}" requires a label string (e.g., ${keyword} "Filter")`,
     ).stringValue ?? '';
     const attributes = this.parseAttributes('chip');
-    this.parseLeafTerminator('chip', head);
+    this.parseLeafTerminator(keyword, head);
     return { kind: 'chip', label, attributes, position };
   }
 
@@ -2104,6 +2216,13 @@ class Parser {
         const spec: AttrSpec | undefined =
           key === 'id' ? UNIVERSAL_ID_SPEC : rules.attrs[key];
         if (spec === undefined) {
+          if (primitive === 'col' && key === 'align') {
+            throw new WireloomError(
+              'unknown attribute "align" on "col" — use "justify=start|between|around|end" on "col", or wrap children in a "row align=..."',
+              keyTok.line,
+              keyTok.column,
+            );
+          }
           const suggestion = suggestMatch(key, Object.keys(rules.attrs));
           const hint = suggestion ? `. Did you mean "${suggestion}"?` : '';
           throw new WireloomError(
@@ -2275,6 +2394,19 @@ function coerceAttributeValue(
       }
       return { kind: 'string', value: token.stringValue ?? '', position };
 
+    case 'stringOrIdent':
+      if (token.kind === 'string') {
+        return { kind: 'string', value: token.stringValue ?? '', position };
+      }
+      if (token.kind === 'ident') {
+        return { kind: 'string', value: token.identValue ?? token.raw, position };
+      }
+      throw new WireloomError(
+        `attribute "${key}" on "${primitive}" expects a string or identifier value, got ${describeToken(token)}`,
+        token.line,
+        token.column,
+      );
+
     case 'number':
       if (token.kind !== 'number') {
         throw new WireloomError(
@@ -2283,12 +2415,37 @@ function coerceAttributeValue(
           token.column,
         );
       }
-      return {
-        kind: 'number',
-        value: token.numericValue ?? 0,
-        unit: token.unit ?? 'px',
-        position,
-      };
+      {
+        const unit = token.unit ?? 'px';
+        if (spec.units !== undefined && unit !== spec.units) {
+          throw new WireloomError(
+            `attribute "${key}" on "${primitive}" must be a pixel number, got "${token.raw}"`,
+            token.line,
+            token.column,
+          );
+        }
+        const n = token.numericValue ?? NaN;
+        if (!Number.isFinite(n)) {
+          throw new WireloomError(
+            `attribute "${key}" on "${primitive}" must be a finite pixel number, got "${token.raw}"`,
+            token.line,
+            token.column,
+          );
+        }
+        if (spec.minExclusive !== undefined && n <= spec.minExclusive) {
+          throw new WireloomError(
+            `attribute "${key}" on "${primitive}" must be a positive pixel number, got "${token.raw}"`,
+            token.line,
+            token.column,
+          );
+        }
+        return {
+          kind: 'number',
+          value: n,
+          unit,
+          position,
+        };
+      }
 
     case 'range':
       if (token.kind !== 'range') {
@@ -2334,12 +2491,13 @@ function coerceAttributeValue(
           token.column,
         );
       }
-      const value = token.identValue ?? token.raw;
+      const rawValue = token.identValue ?? token.raw;
+      const value = key === 'accent' ? (ACCENT_ALIASES[rawValue] ?? rawValue) : rawValue;
       if (!spec.values.includes(value)) {
-        const suggestion = suggestMatch(value, spec.values);
+        const suggestion = suggestMatch(rawValue, spec.values);
         const hint = suggestion ? ` Did you mean "${suggestion}"?` : '';
         throw new WireloomError(
-          `"${value}" is not a valid ${key} on "${primitive}" (expected one of: ${spec.values.join(', ')}).${hint}`,
+          `"${rawValue}" is not a valid ${key} on "${primitive}" (expected one of: ${spec.values.join(', ')}).${hint}`,
           token.line,
           token.column,
         );
@@ -2372,7 +2530,7 @@ function placementErrorFor(name: string): string {
     case 'sheet':
       return '"sheet" may only appear directly inside "window"';
     case 'spacer':
-      return '"spacer" may only appear inside "row"';
+      return '"spacer" may only appear inside "row", "col", "header", or "footer"';
     case 'segment':
       return '"segment" may only appear inside "segmented"';
     case 'window':
@@ -2396,7 +2554,45 @@ function placementErrorFor(name: string): string {
   }
 }
 
+const SEMANTIC_PRIMITIVE_HINTS: Record<string, string> = {
+  pill: 'use "chip" (or "badge") for standalone pills',
+  tag: 'use "chip" (or "badge") for tags and pills',
+  label: 'use "text" for labels, or "kv" for label/value pairs',
+  heading: 'use "text \\"Title\\" bold size=large" for headings',
+  title: 'use "text \\"Title\\" bold size=large" for titles',
+  subtitle: 'use "text \\"Subtitle\\" muted" for subtitles',
+  caption: 'use "text \\"Caption\\" muted size=small" for captions',
+  paragraph: 'use "text" for prose',
+  dropdown: 'use "combo" for dropdown selectors',
+  select: 'use "combo" for dropdown selectors',
+  picker: 'use "combo" for dropdown selectors',
+  switch: 'use "toggle" for on/off switches',
+  hr: 'use "divider" for horizontal rules',
+  rule: 'use "divider" for horizontal rules',
+  card: 'use "slot \\"Title\\":" for titled cards or "panel:" for bordered boxes',
+  box: 'use "panel:" for bordered containers',
+  container: 'use "panel:", "section \\"Title\\":", or "col:"',
+  group: 'use "section \\"Title\\":" or "panel:"',
+  vstack: 'use "col:" for vertical stacks',
+  column: 'use "col:" for columns',
+  stack: 'use "col:" (vertical) or "row:" (horizontal)',
+  hstack: 'use "row:" for horizontal rows',
+  gap: 'use "spacer" inside a "row:", "col:", "header:", or "footer:"',
+  space: 'use "spacer" inside a "row:", "col:", "header:", or "footer:"',
+  img: 'use "image" for placeholder images',
+  photo: 'use "image" for placeholder images',
+  progressbar: 'use "progress value=N max=M" for progress bars',
+  meter: 'use "progress value=N max=M" for progress bars',
+  li: 'use "item \\"…\\"" inside a "list:"',
+  div: 'Wireloom does not accept HTML tags — use "panel:", "col:", or "row:"',
+  span: 'Wireloom does not accept HTML tags — use "text" or "chip"',
+};
+
 function unknownPrimitiveMessage(name: string): string {
+  const semanticHint = SEMANTIC_PRIMITIVE_HINTS[name.toLowerCase()];
+  if (semanticHint) {
+    return `unknown primitive "${name}" — ${semanticHint} (valid: ${PRIMITIVE_LIST_HUMAN})`;
+  }
   // Suggestions should only point at source-level keywords; `treeNode` and
   // `slotFooter` are AST-only names that users never write.
   const suggestion = suggestMatch(name, [...VALID_PRIMITIVES]);

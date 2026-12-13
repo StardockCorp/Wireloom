@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.2] — 2026-09-16
+
+Viewport-sized frames and vertical fill, so a nested app shell (fixed rail, full-height sidebar, fill content, fixed staff band) can be authored with the same primitives as a horizontal split.
+
+### Added
+- **`window width=` / `height=`** pixel viewport. Default remains content-sized. Explicit size is the outer frame; overflow clips to that rect.
+- **`row` optional height positional:** pixel number or `fill`, mirroring `col` width. Default still hugs content. `row fill` consumes leftover height in a column or window body; `row 224` is a fixed band (minimized strip = a smaller pixel band).
+- **Cross-axis stretch on budgeted rows.** When a row has an explicit/fill height or a taller parent budget, every `col` (and a direct `panel`) stretches to the row height so rails and sidebars share an edge with stacked content. Hug-content rows without a budget keep prior geometry.
+
+### Changed
+- **Fill columns honor the parent width budget at position time.** The 220px measure-time minimum still grows unconstrained windows; a viewport narrower than that minimum can shrink the fill column instead of overflowing.
+- **Painted content is clipped to its assigned region.** Budgeted `row fill` / `row N` and `col fill` clip descendants so overflowing fill text cannot paint through a later fixed band. Hug rows clip to the assigned parent width. Sheet panels clip their descendants to the sheet box. Nested panel/section clip when they sit inside a budgeted track.
+- **Direct panel/section in a row consume leftover width**, so a document pane spans the main column. Pixel columns that cannot fit overflow past the row edge (clipped by the window) instead of overlapping fill siblings. Buttons and text stay in-flow and honor the assigned max width (no wrap, no percent/fr).
+- **ClipPath ids are namespaced per options.id.** Explicit ids hash the raw string so slug collisions (`one` vs `one!!!`) stay distinct; omitted ids use a per-emit `wl-anon-N` so composed SVGs do not share clipPaths.
+- **`row fill` keeps its leftover allocation** (minmax(0,1fr) analog). Tall fill content can overflow the fill track but does not displace a later `row N`. Stretched panel/section pass that height budget to nested fills.
+- **window width=/height= reject %, fr, zero, and non-finite values** instead of coercing them to pixels.
+- **Grid honors the parent width/height budget at position time.** Measure-time size stays intrinsic (hug windows, including the 5x5 matrix example, are unchanged). A viewport or budgeted `row 250` distributes extra space equally across tracks (`minmax(0, 1fr)` analog, including shrink). Author `cols=4` vs `cols=2` as separate trees for dock reflow — Wireloom does not wrap at runtime.
+
+## [0.7.1] — 2026-07-21
+
+Parser-tolerance patch for common AI-generated form syntax.
+
+### Added
+- **`field:` compatibility container.** `field:` is accepted as a transparent, fill-width vertical group and normalizes to the existing `col` AST. An optional positional label, such as `field "Email":`, becomes leading text above the field contents.
+- **Positional input placeholders.** `input "Search"` is accepted as shorthand for `input placeholder="Search"`.
+
+### Changed
+- Unknown primitives other than the explicit `field` compatibility form still produce the existing error and typo suggestion, so tolerance does not silently hide misspelled primitives.
+
 ## [0.7.0] — 2026-05-30
 
 Edge-anchoring on both axes. Authors could already spread a row's children to opposite ends with `spacer`, but there was no way to pin content to the top/bottom of a column, and a `spacer` was only legal inside `row`. Worse, the common `footer: row: … spacer …` shape silently failed: the footer gave its lone row the row's intrinsic width and right-packed it, so the spacer had no slack and both clusters jammed against the right edge (e.g. a left-hand "Selected" card and a right-hand minimap ending up stacked on the right). This release makes vertical anchoring real and fixes the footer band.

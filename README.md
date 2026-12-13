@@ -254,12 +254,12 @@ Wireloom is text-first, SVG-output, Markdown-native.
 
 Grouped overview (v0.50 additions marked inline):
 
-- **Structural containers**: `window`, `header`, `footer`, `panel`, `section`, `tabs`, `row`, `col`, `list`, `slot`, `grid`, `resourcebar`, `stats`, `navbar` (v0.50), `tabbar` (v0.50), `sheet` (v0.50), `segmented` (v0.50)
+- **Structural containers**: `window`, `header`, `footer`, `panel`, `section`, `tabs`, `row`, `col`, `field` (v0.7.1 compatibility form group), `list`, `slot`, `grid`, `resourcebar`, `stats`, `navbar` (v0.50), `tabbar` (v0.50), `sheet` (v0.50), `segmented` (v0.50)
 - **Interactive leaves**: `button`, `input`, `combo`, `slider`, `tab`, `item`, `tabitem` (v0.50), `backbutton` (v0.50), `segment` (v0.50)
 - **Content leaves**: `text`, `kv`, `image`, `icon`, `divider`, `cell`, `resource`, `stat`, `progress`, `chart`, `spacer` (v0.50)
 - **Form + widget primitives (v0.4.5)**: `checkbox`, `radio`, `toggle`, `tree`/`node`, `menubar`/`menu`/`menuitem`/`separator`, `breadcrumb`/`crumb`, `chip`, `avatar`, `spinner`, `status`
 
-Styling attributes on `text` and `kv` value: `bold` / `italic` / `muted` flags, `weight=light|regular|semibold|bold`, `size=small|regular|large`. `badge="…"` on tabs, sections, and buttons. `align=left|center|right` on rows. `fill` on columns.
+Styling attributes on `text` and `kv` value: `bold` / `italic` / `muted` flags, `weight=light|regular|semibold|bold`, `size=small|regular|large`. `badge="…"` on tabs, sections, and buttons. `align=left|center|right` on rows. `fill` on columns. `window width=`/`height=` pixel viewport and `row` height positional (`row 224` / `row fill`) in v0.7.2. Grids in a viewport or budgeted row fill that budget equally.
 
 v0.4 additions: unified `state=` enum (locked/available/active/purchased/maxed/growing/ripe/withering/cashed) on slots and cells, semantic `accent=` colors (research/military/industry/wealth/approval/warning/danger/success) on slot/section/cell/button/icon, optional `footer:` child on slot, and a named icon library (credits, research, military, industry, lock, check, star, gear, plus more — unknown names fall back to a boxed-letter placeholder).
 

@@ -18,7 +18,7 @@ Twenty primitives total in v0.2. Grouped for readability.
 | `panel`     | Yes           | Bordered content container. |
 | `section`   | Yes           | Labeled container with a quiet caps-style title band. Supports optional `badge="…"`. |
 | `tabs`      | Yes (tab-only)| Tab-bar container. Only accepts `tab` children. |
-| `row`       | Yes           | Horizontal flow container. |
+| `row`       | Yes           | Horizontal flow container. Optional pixel height or `fill` (v0.7.2). |
 | `col`       | Yes           | Vertical flow container. Width is pixel-explicit, `fill`, or defaults to `fill`. |
 | `list`      | Yes (item/slot only) | Vertical list container. |
 | `slot`      | Yes           | Titled multi-field row, used inside `list` or as a standalone card. |
@@ -179,7 +179,8 @@ Every node declaration has the form:
 | `combo`   | Optional: one string (the label). |
 | `slider`  | None (use `label=` attribute). |
 | `image`, `icon` | None (use `label=` / `name=` attributes). |
-| `row`, `tabs`, `list`, `header`, `footer`, `panel`, `input`, `divider` | None. |
+| `row`     | Optional: one number (fixed pixel height) OR the bare identifier `fill`. Missing = hug-content. |
+| `tabs`, `list`, `header`, `footer`, `panel`, `input`, `divider` | None. |
 
 ### Attribute syntax
 
@@ -232,6 +233,24 @@ Unknown attributes (or flags used on primitives that don't accept them) produce 
 - Let `available = row_width − sum(fixed col widths) − sum(inter-col gaps)`.
 - `fill` columns each receive `available / count(fill cols)` pixels.
 - If there are no `fill` cols and the explicit widths underflow the available width, extra space falls to the right of the last column (not distributed).
+
+## Row Height Semantics (v0.7.2)
+
+`row` has three possible heights:
+
+1. **Hug (default)**: `row:` — content-sized. Existing sources keep this behavior.
+2. **Explicit pixel**: `row 224:` — fixed 224-pixel-tall band.
+3. **Explicit fill**: `row fill:` — takes leftover vertical space in the enclosing `col` or window body.
+
+`window width=N height=M` is an optional pixel viewport. Default remains content-sized. A viewport clips overflow to the window rect. Fill columns may shrink below the unconstrained minimum when the window width is explicit.
+
+When a row has a height budget (pixel, fill, or a taller parent), its `col` children stretch to that height so adjacent rails/sidebars share an edge with stacked content.
+
+A direct `panel` or `section` in a `row` consumes leftover width the same way `col` / `col fill` does, so a document pane in `row fill` spans the main column instead of hugging text.
+
+If pixel-fixed columns cannot fit in the parent width, they overflow past the row's right edge (the window clipPath hides them). Fill tracks keep leftover space with a zero minimum. Siblings do not stack on the same x. Buttons and text stay in-flow and honor the assigned max width (intrinsic, capped to the remaining box). This is overflow or truncation, not wrapping, and not percent or fr units. Every row (hug, pixel, or fill) and every `col fill` clips descendants to the allocated rect (`overflow: hidden` analog), so long text cannot paint through a sibling. Sheet panels clip their descendants to the sheet box; nested panel/section clip when they sit inside a budgeted track.
+
+A `grid` still measures at intrinsic cell size. At position time it honors the parent width (and an explicit/fill row height) by stretching tracks equally — the static analog of `repeat(N, minmax(0, 1fr))` and of a `preserveAspectRatio="none"` canvas. Hug-content windows are unchanged. Different `cols=`/`rows=` values are different trees; the layout engine does not wrap.
 
 ## Row Alignment
 

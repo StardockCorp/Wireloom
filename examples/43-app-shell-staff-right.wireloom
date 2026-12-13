@@ -1,0 +1,31 @@
+# Same shell with Staff docked right (272px), not as a bottom band.
+window "Clairvoyance" width=960 height=580:
+  row fill:
+    col 48:
+      panel:
+        text "Rail"
+    col 190:
+      panel:
+        text "Sidebar"
+        list:
+          item "Notes"
+          item "Canvas"
+          item "Exhibits"
+    col:
+      tabs:
+        tab "CAM designs" active
+        tab "Architecture"
+      row fill:
+        col:
+          panel:
+            text "Active content"
+            text "A document occupies this area."
+        col 272:
+          row fill:
+            col:
+              panel:
+                text "Staff chat"
+                text "Conversation"
+            col 116:
+              panel:
+                text "Roster"

@@ -1,0 +1,29 @@
+# Generic app shell: 48px rail, full-height sidebar, fill content, 224px band.
+window "Clairvoyance" width=960 height=580:
+  row fill:
+    col 48:
+      panel:
+        text "Rail"
+    col 190:
+      panel:
+        text "Sidebar"
+        list:
+          item "Notes"
+          item "Canvas"
+          item "Exhibits"
+    col:
+      tabs:
+        tab "CAM designs" active
+        tab "Architecture"
+      row fill:
+        panel:
+          text "Active content"
+          text "A document occupies this area."
+      row 224:
+        col:
+          panel:
+            text "Staff chat"
+            text "Conversation"
+        col 158:
+          panel:
+            text "Roster"

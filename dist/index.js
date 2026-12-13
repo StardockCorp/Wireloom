@@ -293,6 +293,11 @@ var ACCENT_VALUES = [
   "danger",
   "success"
 ];
+var ACCENT_ALIASES = {
+  influence: "approval",
+  compute: "research",
+  computation: "research"
+};
 var STATE_VALUES = [
   "locked",
   "available",
@@ -311,7 +316,13 @@ var STATUS_KIND_VALUES = ["success", "info", "warning", "error"];
 var SHEET_POSITION_VALUES = ["bottom", "center"];
 var UNIVERSAL_ID_SPEC = { kind: "string" };
 var ATTR_RULES = {
-  window: { attrs: {}, flags: [] },
+  window: {
+    attrs: {
+      width: { kind: "number", units: "px", minExclusive: 0 },
+      height: { kind: "number", units: "px", minExclusive: 0 }
+    },
+    flags: []
+  },
   header: { attrs: {}, flags: ["large"] },
   footer: { attrs: {}, flags: [] },
   navbar: { attrs: {}, flags: [] },
@@ -341,7 +352,7 @@ var ATTR_RULES = {
   tabbar: { attrs: {}, flags: [] },
   tabitem: {
     attrs: {
-      icon: { kind: "string" },
+      icon: { kind: "stringOrIdent" },
       badge: { kind: "string" }
     },
     flags: ["selected", "disabled"]
@@ -355,6 +366,12 @@ var ATTR_RULES = {
   },
   spacer: { attrs: {}, flags: [] },
   col: {
+    attrs: {
+      justify: { kind: "enum", values: JUSTIFY_VALUES }
+    },
+    flags: []
+  },
+  field: {
     attrs: {
       justify: { kind: "enum", values: JUSTIFY_VALUES }
     },
@@ -391,14 +408,14 @@ var ATTR_RULES = {
     attrs: {
       name: { kind: "string" },
       value: { kind: "string" },
-      icon: { kind: "string" }
+      icon: { kind: "stringOrIdent" }
     },
     flags: []
   },
   stats: { attrs: {}, flags: [] },
   stat: {
     attrs: {
-      icon: { kind: "string" },
+      icon: { kind: "stringOrIdent" },
       accent: { kind: "enum", values: ACCENT_VALUES }
     },
     flags: ["bold", "muted"]
@@ -414,7 +431,7 @@ var ATTR_RULES = {
   button: {
     attrs: {
       badge: { kind: "string" },
-      icon: { kind: "string" },
+      icon: { kind: "stringOrIdent" },
       accent: { kind: "enum", values: ACCENT_VALUES }
     },
     flags: ["primary", "disabled"]
@@ -449,7 +466,7 @@ var ATTR_RULES = {
     attrs: {
       weight: { kind: "enum", values: WEIGHT_VALUES },
       size: { kind: "enum", values: SIZE_VALUES },
-      icon: { kind: "string" },
+      icon: { kind: "stringOrIdent" },
       accent: { kind: "enum", values: ACCENT_VALUES }
     },
     flags: ["bold", "italic", "muted"]
@@ -464,7 +481,7 @@ var ATTR_RULES = {
   },
   icon: {
     attrs: {
-      name: { kind: "string" },
+      name: { kind: "stringOrIdent" },
       accent: { kind: "enum", values: ACCENT_VALUES }
     },
     flags: []
@@ -498,7 +515,7 @@ var ATTR_RULES = {
   },
   tree: { attrs: {}, flags: [] },
   treeNode: {
-    attrs: { icon: { kind: "string" } },
+    attrs: { icon: { kind: "stringOrIdent" } },
     flags: ["collapsed", "selected"]
   },
   checkbox: {
@@ -522,7 +539,7 @@ var ATTR_RULES = {
   separator: { attrs: {}, flags: [] },
   chip: {
     attrs: {
-      icon: { kind: "string" },
+      icon: { kind: "stringOrIdent" },
       accent: { kind: "enum", values: ACCENT_VALUES }
     },
     flags: ["closable", "selected"]
@@ -536,7 +553,7 @@ var ATTR_RULES = {
   },
   breadcrumb: { attrs: {}, flags: [] },
   crumb: {
-    attrs: { icon: { kind: "string" } },
+    attrs: { icon: { kind: "stringOrIdent" } },
     flags: []
   },
   spinner: { attrs: {}, flags: [] },
@@ -554,7 +571,8 @@ var ATTR_RULES = {
 };
 var VALID_PRIMITIVES = /* @__PURE__ */ new Set([
   ...Object.keys(ATTR_RULES).filter((k) => k !== "treeNode" && k !== "slotFooter"),
-  "node"
+  "node",
+  "badge"
 ]);
 var CONTAINER_CHILD_PRIMITIVES = /* @__PURE__ */ new Set([
   "panel",
@@ -562,6 +580,7 @@ var CONTAINER_CHILD_PRIMITIVES = /* @__PURE__ */ new Set([
   "tabs",
   "row",
   "col",
+  "field",
   "list",
   "slot",
   "grid",
@@ -587,13 +606,14 @@ var CONTAINER_CHILD_PRIMITIVES = /* @__PURE__ */ new Set([
   "radio",
   "toggle",
   "chip",
+  "badge",
   "avatar",
   "spinner",
   "status",
   "segmented"
 ]);
 var LIST_CHILD_PRIMITIVES = /* @__PURE__ */ new Set(["item", "slot"]);
-var PRIMITIVE_LIST_HUMAN = "window, header, footer, navbar, leading, center, trailing, tabbar, tabitem, sheet, panel, section, tabs, tab, row, col, list, item, slot, segmented, segment, grid, cell, resourcebar, resource, stats, stat, text, button, backbutton, input, combo, slider, kv, image, icon, divider, spacer, progress, chart, tree, node, menubar, menu, menuitem, separator, chip, avatar, breadcrumb, crumb, spinner, status";
+var PRIMITIVE_LIST_HUMAN = "window, header, footer, navbar, leading, center, trailing, tabbar, tabitem, sheet, panel, section, tabs, tab, row, col, field, list, item, slot, segmented, segment, grid, cell, resourcebar, resource, stats, stat, text, button, backbutton, input, combo, slider, kv, image, icon, divider, spacer, progress, chart, tree, node, menubar, menu, menuitem, separator, chip, badge, avatar, breadcrumb, crumb, spinner, status";
 function parse(source) {
   const tokens = tokenize(source);
   const lines = source.split(/\r\n|\r|\n/).length;
@@ -868,7 +888,7 @@ var Parser = class {
     }
     if (name === "spacer") {
       throw new WireloomError(
-        '"spacer" may only appear inside "row", "col", or "footer"',
+        '"spacer" may only appear inside "row", "col", "header", or "footer"',
         head.line,
         head.column
       );
@@ -907,7 +927,7 @@ var Parser = class {
     const position = positionOf(head);
     const attributes = this.parseAttributes("header");
     const hasChildren = this.parseTerminator("header", head);
-    const children = hasChildren ? this.parseContainerChildren() : [];
+    const children = hasChildren ? this.parseChildrenAllowingSpacer() : [];
     return { kind: "header", attributes, children, position };
   }
   parseFooter() {
@@ -1027,8 +1047,9 @@ var Parser = class {
       }
       const name = head.identValue ?? head.raw;
       if (name !== "tabitem") {
+        const hint = name === "tab" ? ' \u2014 use "tabitem" inside "tabbar", or "tabs:" for "tab"' : "";
         throw new WireloomError(
-          `"tabbar" accepts only "tabitem" children (got "${name}")`,
+          `"tabbar" accepts only "tabitem" children (got "${name}")${hint}`,
           head.line,
           head.column
         );
@@ -1109,6 +1130,8 @@ var Parser = class {
         return this.parseRow();
       case "col":
         return this.parseCol();
+      case "field":
+        return this.parseField();
       case "list":
         return this.parseList();
       case "slot":
@@ -1158,6 +1181,7 @@ var Parser = class {
       case "toggle":
         return this.parseToggle();
       case "chip":
+      case "badge":
         return this.parseChip();
       case "avatar":
         return this.parseAvatar();
@@ -1263,8 +1287,9 @@ var Parser = class {
       }
       const name = head.identValue ?? head.raw;
       if (name !== "tab") {
+        const hint = name === "tabitem" ? ' \u2014 use "tab" inside "tabs", or "tabbar:" for "tabitem"' : "";
         throw new WireloomError(
-          `"tabs" accepts only "tab" children (got "${name}")`,
+          `"tabs" accepts only "tab" children (got "${name}")${hint}`,
           head.line,
           head.column
         );
@@ -1288,6 +1313,23 @@ var Parser = class {
   parseRow() {
     const head = this.consume();
     const position = positionOf(head);
+    let height;
+    const next = this.peek();
+    if (next.kind === "number") {
+      const tok = this.consume();
+      const unit = tok.unit ?? "px";
+      if (unit !== "px") {
+        throw new WireloomError(
+          `"row" positional height must be a pixel number or "fill"; got "${tok.raw}"`,
+          tok.line,
+          tok.column
+        );
+      }
+      height = { kind: "length", value: tok.numericValue ?? 0, unit: "px" };
+    } else if (next.kind === "ident" && next.identValue === "fill") {
+      this.consume();
+      height = { kind: "fill" };
+    }
     const attributes = this.parseAttributes("row");
     const hasChildren = this.parseTerminator("row", head);
     const children = hasChildren ? this.parseChildrenAllowingSpacer() : [];
@@ -1299,11 +1341,13 @@ var Parser = class {
         head.column
       );
     }
-    return { kind: "row", attributes, children, position };
+    const node = { kind: "row", attributes, children, position };
+    if (height !== void 0 && height.kind !== "hug") node.height = height;
+    return node;
   }
   /**
    * Parse children for a flex container that accepts `spacer` (flex gap — v0.5).
-   * Used by `row`, `col`, and the `footer` chrome band. Kept as a separate pass
+   * Used by `row`, `col`, and the `header`/`footer` chrome bands. Kept as a separate pass
    * so spacer stays grammar-restricted to these containers without widening the
    * general container-child union (`parseContainerChild` still rejects spacer).
    */
@@ -1352,6 +1396,25 @@ var Parser = class {
     const children = hasChildren ? this.parseChildrenAllowingSpacer() : [];
     return { kind: "col", width, attributes, children, position };
   }
+  /** Compatibility syntax for AI-generated labeled form groups. Canonical AST is a col. */
+  parseField() {
+    const head = this.consume();
+    const position = positionOf(head);
+    let labelToken;
+    if (this.peek().kind === "string") labelToken = this.consume();
+    const attributes = this.parseAttributes("field");
+    const hasChildren = this.parseTerminator("field", head);
+    const children = hasChildren ? this.parseChildrenAllowingSpacer() : [];
+    if (labelToken) {
+      children.unshift({
+        kind: "text",
+        content: labelToken.stringValue ?? "",
+        attributes: [],
+        position: positionOf(labelToken)
+      });
+    }
+    return { kind: "col", width: { kind: "fill" }, attributes, children, position };
+  }
   // --- List / Item / Slot ---------------------------------------------------
   parseList() {
     const head = this.consume();
@@ -1374,8 +1437,9 @@ var Parser = class {
       }
       const name = head.identValue ?? head.raw;
       if (!LIST_CHILD_PRIMITIVES.has(name)) {
+        const fixHint = name === "kv" || name === "text" || name === "row" || name === "col" ? ` \u2014 put "${name}" directly in a "section:" or "col:", wrap it in a "slot \\"Title\\":", or use "item \\"\u2026\\"" for bulleted rows` : ' \u2014 wrap custom content in a "slot \\"Title\\":" or use "item \\"\u2026\\""';
         throw new WireloomError(
-          `"list" accepts only "item" or "slot" children (got "${name}")`,
+          `"list" accepts only "item" or "slot" children (got "${name}")${fixHint}`,
           head.line,
           head.column
         );
@@ -1492,7 +1556,20 @@ var Parser = class {
   parseInput() {
     const head = this.consume();
     const position = positionOf(head);
+    const placeholderToken = this.peek().kind === "string" ? this.consume() : void 0;
     const attributes = this.parseAttributes("input");
+    if (placeholderToken) {
+      attributes.unshift({
+        kind: "pair",
+        key: "placeholder",
+        value: {
+          kind: "string",
+          value: placeholderToken.stringValue ?? "",
+          position: positionOf(placeholderToken)
+        },
+        position: positionOf(placeholderToken)
+      });
+    }
     this.parseLeafTerminator("input", head);
     return { kind: "input", attributes, position };
   }
@@ -1858,8 +1935,9 @@ var Parser = class {
       } else if (name === "menu") {
         children.push(this.parseMenu());
       } else {
+        const hint = name === "item" ? ' \u2014 use "menuitem" inside "menu"' : "";
         throw new WireloomError(
-          `"menu" accepts only "menuitem", "separator", or nested "menu" (got "${name}")`,
+          `"menu" accepts only "menuitem", "separator", or nested "menu" (got "${name}")${hint}`,
           head.line,
           head.column
         );
@@ -2022,7 +2100,9 @@ var Parser = class {
   parseToggle() {
     const head = this.consume();
     const position = positionOf(head);
-    const label = this.expectKind(
+    const next = this.peek();
+    const isLabelFreeShorthand = next.kind === "ident" && (next.identValue === "on" || next.identValue === "off" || next.identValue === "disabled" || next.identValue === "label-right");
+    const label = isLabelFreeShorthand ? "" : this.expectKind(
       "string",
       '"toggle" requires a label string (e.g., toggle "Dark mode" on)'
     ).stringValue ?? "";
@@ -2030,16 +2110,17 @@ var Parser = class {
     this.parseLeafTerminator("toggle", head);
     return { kind: "toggle", label, attributes, position };
   }
-  // --- Chip / avatar -------------------------------------------------------
+  // --- Chip / badge / avatar -----------------------------------------------
   parseChip() {
     const head = this.consume();
+    const keyword = head.identValue ?? "chip";
     const position = positionOf(head);
     const label = this.expectKind(
       "string",
-      '"chip" requires a label string (e.g., chip "Filter")'
+      `"${keyword}" requires a label string (e.g., ${keyword} "Filter")`
     ).stringValue ?? "";
     const attributes = this.parseAttributes("chip");
-    this.parseLeafTerminator("chip", head);
+    this.parseLeafTerminator(keyword, head);
     return { kind: "chip", label, attributes, position };
   }
   parseAvatar() {
@@ -2098,6 +2179,13 @@ var Parser = class {
         const valueTok = this.consume();
         const spec = key === "id" ? UNIVERSAL_ID_SPEC : rules.attrs[key];
         if (spec === void 0) {
+          if (primitive === "col" && key === "align") {
+            throw new WireloomError(
+              'unknown attribute "align" on "col" \u2014 use "justify=start|between|around|end" on "col", or wrap children in a "row align=..."',
+              keyTok.line,
+              keyTok.column
+            );
+          }
           const suggestion = suggestMatch(key, Object.keys(rules.attrs));
           const hint = suggestion ? `. Did you mean "${suggestion}"?` : "";
           throw new WireloomError(
@@ -2244,6 +2332,18 @@ function coerceAttributeValue(token, spec, key, primitive) {
         );
       }
       return { kind: "string", value: token.stringValue ?? "", position };
+    case "stringOrIdent":
+      if (token.kind === "string") {
+        return { kind: "string", value: token.stringValue ?? "", position };
+      }
+      if (token.kind === "ident") {
+        return { kind: "string", value: token.identValue ?? token.raw, position };
+      }
+      throw new WireloomError(
+        `attribute "${key}" on "${primitive}" expects a string or identifier value, got ${describeToken(token)}`,
+        token.line,
+        token.column
+      );
     case "number":
       if (token.kind !== "number") {
         throw new WireloomError(
@@ -2252,12 +2352,37 @@ function coerceAttributeValue(token, spec, key, primitive) {
           token.column
         );
       }
-      return {
-        kind: "number",
-        value: token.numericValue ?? 0,
-        unit: token.unit ?? "px",
-        position
-      };
+      {
+        const unit = token.unit ?? "px";
+        if (spec.units !== void 0 && unit !== spec.units) {
+          throw new WireloomError(
+            `attribute "${key}" on "${primitive}" must be a pixel number, got "${token.raw}"`,
+            token.line,
+            token.column
+          );
+        }
+        const n = token.numericValue ?? NaN;
+        if (!Number.isFinite(n)) {
+          throw new WireloomError(
+            `attribute "${key}" on "${primitive}" must be a finite pixel number, got "${token.raw}"`,
+            token.line,
+            token.column
+          );
+        }
+        if (spec.minExclusive !== void 0 && n <= spec.minExclusive) {
+          throw new WireloomError(
+            `attribute "${key}" on "${primitive}" must be a positive pixel number, got "${token.raw}"`,
+            token.line,
+            token.column
+          );
+        }
+        return {
+          kind: "number",
+          value: n,
+          unit,
+          position
+        };
+      }
     case "range":
       if (token.kind !== "range") {
         throw new WireloomError(
@@ -2300,12 +2425,13 @@ function coerceAttributeValue(token, spec, key, primitive) {
           token.column
         );
       }
-      const value = token.identValue ?? token.raw;
+      const rawValue = token.identValue ?? token.raw;
+      const value = key === "accent" ? ACCENT_ALIASES[rawValue] ?? rawValue : rawValue;
       if (!spec.values.includes(value)) {
-        const suggestion = suggestMatch(value, spec.values);
+        const suggestion = suggestMatch(rawValue, spec.values);
         const hint = suggestion ? ` Did you mean "${suggestion}"?` : "";
         throw new WireloomError(
-          `"${value}" is not a valid ${key} on "${primitive}" (expected one of: ${spec.values.join(", ")}).${hint}`,
+          `"${rawValue}" is not a valid ${key} on "${primitive}" (expected one of: ${spec.values.join(", ")}).${hint}`,
           token.line,
           token.column
         );
@@ -2337,7 +2463,7 @@ function placementErrorFor(name) {
     case "sheet":
       return '"sheet" may only appear directly inside "window"';
     case "spacer":
-      return '"spacer" may only appear inside "row"';
+      return '"spacer" may only appear inside "row", "col", "header", or "footer"';
     case "segment":
       return '"segment" may only appear inside "segmented"';
     case "window":
@@ -2360,7 +2486,44 @@ function placementErrorFor(name) {
       return `"${name}" is not allowed here`;
   }
 }
+var SEMANTIC_PRIMITIVE_HINTS = {
+  pill: 'use "chip" (or "badge") for standalone pills',
+  tag: 'use "chip" (or "badge") for tags and pills',
+  label: 'use "text" for labels, or "kv" for label/value pairs',
+  heading: 'use "text \\"Title\\" bold size=large" for headings',
+  title: 'use "text \\"Title\\" bold size=large" for titles',
+  subtitle: 'use "text \\"Subtitle\\" muted" for subtitles',
+  caption: 'use "text \\"Caption\\" muted size=small" for captions',
+  paragraph: 'use "text" for prose',
+  dropdown: 'use "combo" for dropdown selectors',
+  select: 'use "combo" for dropdown selectors',
+  picker: 'use "combo" for dropdown selectors',
+  switch: 'use "toggle" for on/off switches',
+  hr: 'use "divider" for horizontal rules',
+  rule: 'use "divider" for horizontal rules',
+  card: 'use "slot \\"Title\\":" for titled cards or "panel:" for bordered boxes',
+  box: 'use "panel:" for bordered containers',
+  container: 'use "panel:", "section \\"Title\\":", or "col:"',
+  group: 'use "section \\"Title\\":" or "panel:"',
+  vstack: 'use "col:" for vertical stacks',
+  column: 'use "col:" for columns',
+  stack: 'use "col:" (vertical) or "row:" (horizontal)',
+  hstack: 'use "row:" for horizontal rows',
+  gap: 'use "spacer" inside a "row:", "col:", "header:", or "footer:"',
+  space: 'use "spacer" inside a "row:", "col:", "header:", or "footer:"',
+  img: 'use "image" for placeholder images',
+  photo: 'use "image" for placeholder images',
+  progressbar: 'use "progress value=N max=M" for progress bars',
+  meter: 'use "progress value=N max=M" for progress bars',
+  li: 'use "item \\"\u2026\\"" inside a "list:"',
+  div: 'Wireloom does not accept HTML tags \u2014 use "panel:", "col:", or "row:"',
+  span: 'Wireloom does not accept HTML tags \u2014 use "text" or "chip"'
+};
 function unknownPrimitiveMessage(name) {
+  const semanticHint = SEMANTIC_PRIMITIVE_HINTS[name.toLowerCase()];
+  if (semanticHint) {
+    return `unknown primitive "${name}" \u2014 ${semanticHint} (valid: ${PRIMITIVE_LIST_HUMAN})`;
+  }
   const suggestion = suggestMatch(name, [...VALID_PRIMITIVES]);
   const base = `unknown primitive "${name}" (valid: ${PRIMITIVE_LIST_HUMAN})`;
   return suggestion ? `${base}. Did you mean "${suggestion}"?` : base;
@@ -2516,6 +2679,15 @@ function serializeNode(node, depth, out) {
     case "segment":
       parts.push(quoteString(node.label));
       break;
+    case "row": {
+      const row = node;
+      if (row.height?.kind === "length" && row.height.unit === "px") {
+        parts.push(String(row.height.value));
+      } else if (row.height?.kind === "fill") {
+        parts.push("fill");
+      }
+      break;
+    }
   }
   for (const attr of node.attributes) {
     parts.push(serializeAttribute(attr));
@@ -3336,7 +3508,11 @@ function measureTab(node, theme) {
   };
 }
 function measureRow(node, theme) {
-  return measureStack(node.children, theme, "horizontal");
+  const inner = measureStack(node.children, theme, "horizontal");
+  if (node.height?.kind === "length" && node.height.unit === "px") {
+    return { width: inner.width, height: node.height.value };
+  }
+  return inner;
 }
 function measureCol(node, theme) {
   const inner = measureStack(node.children, theme, "vertical");
@@ -3573,8 +3749,11 @@ function measureWindow(node, theme) {
     width: bodyWidth + padding * 2,
     height: bodyHeight + padding * 2
   };
-  const outerWidth = Math.max(bodySize.width, titleWidth(node.title, theme));
-  const outerHeight = (hasTitleBar ? theme.titleBarHeight : 0) + headerHeight + navbarHeight + bodySize.height + footerHeight + tabbarHeight;
+  const explicitWidth = getAttrNumber(node.attributes, "width");
+  const explicitHeight = getAttrNumber(node.attributes, "height");
+  const outerWidth = explicitWidth !== void 0 ? explicitWidth : Math.max(bodySize.width, titleWidth(node.title, theme));
+  const naturalHeight = (hasTitleBar ? theme.titleBarHeight : 0) + headerHeight + navbarHeight + bodySize.height + footerHeight + tabbarHeight;
+  const outerHeight = explicitHeight !== void 0 ? explicitHeight : naturalHeight;
   return {
     outer: { width: outerWidth, height: outerHeight },
     body: bodySize,
@@ -3688,15 +3867,36 @@ function positionWindow(node, m, x, y, theme) {
   const bodyInnerX = x + theme.windowPadding;
   const bodyInnerY = bodyY + theme.windowPadding;
   const bodyInnerWidth = outerWidth - theme.windowPadding * 2;
-  let innerCursorY = bodyInnerY;
-  for (let i = 0; i < bodyChildren.length; i++) {
-    const child = bodyChildren[i];
-    const laidChild = positionContainerChild(child, bodyInnerX, innerCursorY, bodyInnerWidth, theme);
-    childrenLaid.push(laidChild);
-    innerCursorY += laidChild.height;
-    if (i < bodyChildren.length - 1) innerCursorY += theme.colGap;
+  const bodyInnerHeight = Math.max(
+    0,
+    m.outer.height - (m.hasTitleBar ? theme.titleBarHeight : 0) - m.headerHeight - m.navbarHeight - m.footerHeight - m.tabbarHeight - theme.windowPadding * 2
+  );
+  const explicitHeight = getAttrNumber(node.attributes, "height");
+  const hasFillRow = bodyChildren.some(
+    (c) => c.kind === "row" && c.height?.kind === "fill"
+  );
+  if (explicitHeight !== void 0 || hasFillRow) {
+    const bodyFlow = layoutVerticalChildren(
+      bodyChildren,
+      bodyInnerX,
+      bodyInnerY,
+      bodyInnerWidth,
+      theme,
+      bodyInnerHeight,
+      []
+    );
+    childrenLaid.push(...bodyFlow.children);
+  } else {
+    let innerCursorY = bodyInnerY;
+    for (let i = 0; i < bodyChildren.length; i++) {
+      const child = bodyChildren[i];
+      const laidChild = positionContainerChild(child, bodyInnerX, innerCursorY, bodyInnerWidth, theme);
+      childrenLaid.push(laidChild);
+      innerCursorY += laidChild.height;
+      if (i < bodyChildren.length - 1) innerCursorY += theme.colGap;
+    }
   }
-  const bodyEndY = bodyY + m.body.height;
+  const bodyEndY = explicitHeight !== void 0 ? bodyY + bodyInnerHeight + theme.windowPadding * 2 : bodyY + m.body.height;
   cursorY = bodyEndY;
   if (footer) {
     const laidFooter = positionHeaderOrFooter(
@@ -3918,18 +4118,18 @@ function positionNavbarSlot(node, anchorX, innerY, innerHeight, theme, anchor) {
     children: childrenLaid
   };
 }
-function positionContainerChild(child, x, y, width, theme) {
+function positionContainerChild(child, x, y, width, theme, availableHeight) {
   switch (child.kind) {
     case "panel":
-      return positionPanel(child, x, y, width, theme);
+      return positionPanel(child, x, y, width, theme, availableHeight);
     case "section":
-      return positionSection(child, x, y, width, theme);
+      return positionSection(child, x, y, width, theme, availableHeight);
     case "tabs":
       return positionTabs(child, x, y, width, theme);
     case "row":
-      return positionRow(child, x, y, width, theme);
+      return positionRow(child, x, y, width, theme, availableHeight);
     case "col":
-      return positionCol(child, x, y, width, theme);
+      return positionCol(child, x, y, width, theme, availableHeight);
     case "list":
       return positionList(child, x, y, width, theme);
     case "slot":
@@ -3937,7 +4137,7 @@ function positionContainerChild(child, x, y, width, theme) {
     case "text":
       return positionText(child, x, y, width, theme);
     case "button":
-      return positionButton(child, x, y, theme);
+      return positionButton(child, x, y, theme, width);
     case "backbutton":
       return positionLeaf(child, x, y, measureBackButton(child, theme));
     case "input":
@@ -3957,7 +4157,7 @@ function positionContainerChild(child, x, y, width, theme) {
     case "spacer":
       return positionSpacer(child, x, y, width);
     case "grid":
-      return positionGrid(child, x, y, width, theme);
+      return positionGrid(child, x, y, width, theme, availableHeight);
     case "resourcebar":
       return positionResourceBar(child, x, y, width, theme);
     case "stats":
@@ -4096,37 +4296,64 @@ function positionBreadcrumb(node, x, y, width, theme) {
     children
   };
 }
-function positionPanel(node, x, y, width, theme) {
+function positionPanel(node, x, y, width, theme, availableHeight) {
   const innerX = x + theme.panelPadding;
   const innerY = y + theme.panelPadding;
   const innerWidth = width - theme.panelPadding * 2;
-  const children = [];
-  let cursorY = innerY;
-  for (let i = 0; i < node.children.length; i++) {
-    const child = node.children[i];
-    const laidChild = positionContainerChild(child, innerX, cursorY, innerWidth, theme);
-    children.push(laidChild);
-    cursorY += laidChild.height;
-    if (i < node.children.length - 1) cursorY += theme.colGap;
+  if (availableHeight === void 0) {
+    const children = [];
+    let cursorY = innerY;
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i];
+      const laidChild = positionContainerChild(child, innerX, cursorY, innerWidth, theme);
+      children.push(laidChild);
+      cursorY += laidChild.height;
+      if (i < node.children.length - 1) cursorY += theme.colGap;
+    }
+    const contentHeight = cursorY - y + theme.panelPadding;
+    return { node, x, y, width, height: contentHeight, children };
   }
-  const height = cursorY - y + theme.panelPadding;
-  return { node, x, y, width, height, children };
+  const innerHeight = Math.max(0, availableHeight - theme.panelPadding * 2);
+  const flow = layoutVerticalChildren(
+    node.children,
+    innerX,
+    innerY,
+    innerWidth,
+    theme,
+    innerHeight,
+    []
+  );
+  return { node, x, y, width, height: availableHeight, children: flow.children };
 }
-function positionSection(node, x, y, width, theme) {
+function positionSection(node, x, y, width, theme, availableHeight) {
   const innerX = x;
-  const innerY = y + theme.sectionTitleHeight + theme.sectionTitlePaddingBottom;
+  const chrome = theme.sectionTitleHeight + theme.sectionTitlePaddingBottom;
+  const innerY = y + chrome;
   const innerWidth = width;
-  const children = [];
-  let cursorY = innerY;
-  for (let i = 0; i < node.children.length; i++) {
-    const child = node.children[i];
-    const laidChild = positionContainerChild(child, innerX, cursorY, innerWidth, theme);
-    children.push(laidChild);
-    cursorY += laidChild.height;
-    if (i < node.children.length - 1) cursorY += theme.colGap;
+  if (availableHeight === void 0) {
+    const children = [];
+    let cursorY = innerY;
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i];
+      const laidChild = positionContainerChild(child, innerX, cursorY, innerWidth, theme);
+      children.push(laidChild);
+      cursorY += laidChild.height;
+      if (i < node.children.length - 1) cursorY += theme.colGap;
+    }
+    const contentHeight = cursorY - y + theme.panelPadding;
+    return { node, x, y, width, height: contentHeight, children };
   }
-  const height = cursorY - y + theme.panelPadding;
-  return { node, x, y, width, height, children };
+  const innerHeight = Math.max(0, availableHeight - chrome);
+  const flow = layoutVerticalChildren(
+    node.children,
+    innerX,
+    innerY,
+    innerWidth,
+    theme,
+    innerHeight,
+    []
+  );
+  return { node, x, y, width, height: availableHeight, children: flow.children };
 }
 function positionTabs(node, x, y, width, theme) {
   const children = [];
@@ -4152,12 +4379,97 @@ function rowUsesHorizontalSlack(node) {
   if (getAlign(node.attributes) !== "left") return true;
   return getJustify(node.attributes) !== "start";
 }
-function positionRow(node, x, y, width, theme) {
+function isStretchableTrack(child) {
+  if (child.kind === "panel" || child.kind === "section" || child.kind === "col" || child.kind === "grid") {
+    return true;
+  }
+  if (child.kind === "row") {
+    return child.height === void 0 || child.height.kind === "hug";
+  }
+  return false;
+}
+function layoutVerticalChildren(children, x, y, width, theme, availableHeight, attributes) {
+  if (children.length === 0) {
+    return { children: [], height: availableHeight ?? 0 };
+  }
+  const tracks = children.map((child) => {
+    if (child.kind === "spacer") return { kind: "spacer", base: 0 };
+    if (child.kind === "row" && child.height?.kind === "fill") {
+      if (availableHeight === void 0) {
+        return { kind: "hug", base: measureChild(child, theme).height };
+      }
+      return { kind: "fill", base: 0 };
+    }
+    if (child.kind === "row" && child.height?.kind === "length") {
+      return { kind: "fixed", base: child.height.value };
+    }
+    return { kind: "hug", base: measureChild(child, theme).height };
+  });
+  let fillCount = 0;
+  let spacerCount = 0;
+  for (const t of tracks) {
+    if (t.kind === "fill") fillCount++;
+    if (t.kind === "spacer") spacerCount++;
+  }
+  const gapTotal = Math.max(0, children.length - 1) * theme.colGap;
+  const contentHeight = tracks.reduce((acc, t) => acc + t.base, 0) + gapTotal;
+  const target = Math.max(availableHeight ?? 0, contentHeight);
+  const slack = Math.max(0, target - contentHeight);
+  const fillHeight = fillCount > 0 ? slack / fillCount : 0;
+  const spacerHeight = fillCount === 0 && spacerCount > 0 ? slack / spacerCount : 0;
+  const justify = getJustify(attributes);
+  const justifyActive = fillCount === 0 && spacerCount === 0 && justify !== "start" && slack > 0;
+  const assigned = tracks.map((t) => {
+    if (t.kind === "fill") return fillHeight;
+    if (t.kind === "spacer") return spacerHeight;
+    return t.base;
+  });
+  if (fillCount === 0 && spacerCount === 0 && slack > 0 && !justifyActive) {
+    for (let i = children.length - 1; i >= 0; i--) {
+      if (isStretchableTrack(children[i])) {
+        assigned[i] = (assigned[i] ?? 0) + slack;
+        break;
+      }
+    }
+  }
+  let cursorY = y;
+  let extraGapBetween = 0;
+  if (justifyActive) {
+    const n = children.length;
+    if (justify === "end") {
+      cursorY = y + slack;
+    } else if (justify === "between") {
+      extraGapBetween = n > 1 ? slack / (n - 1) : 0;
+    } else {
+      const unit = n > 0 ? slack / (2 * n) : 0;
+      cursorY = y + unit;
+      extraGapBetween = 2 * unit;
+    }
+  }
+  const laid = [];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    const trackH = assigned[i] ?? 0;
+    if (child.kind === "spacer") {
+      laid.push(positionContainerChild(child, x, cursorY, width, theme));
+      cursorY += trackH;
+    } else {
+      const passHeight = tracks[i]?.kind === "hug" && trackH === tracks[i]?.base ? void 0 : trackH;
+      const laidChild = positionContainerChild(child, x, cursorY, width, theme, passHeight);
+      laid.push(laidChild);
+      cursorY += passHeight === void 0 ? laidChild.height : trackH;
+    }
+    if (i < children.length - 1) cursorY += theme.colGap + extraGapBetween;
+  }
+  return { children: laid, height: Math.max(target, cursorY - y) };
+}
+function positionRow(node, x, y, width, theme, availableHeight) {
   const baseWidths = [];
   let fillCount = 0;
   let spacerCount = 0;
+  const overflow = node.children.map(() => false);
   for (const child of node.children) {
-    if (child.kind === "col" && child.width.kind === "fill") {
+    if (child.kind === "col" && child.width.kind === "fill" || child.kind === "panel" || child.kind === "section") {
       baseWidths.push(0);
       fillCount++;
     } else if (child.kind === "col" && child.width.kind === "length" && child.width.unit === "px") {
@@ -4169,21 +4481,42 @@ function positionRow(node, x, y, width, theme) {
       baseWidths.push(measureChild(child, theme).width);
     }
   }
-  const gapTotal = Math.max(0, node.children.length - 1) * theme.rowGap;
-  const fixedTotal = baseWidths.reduce((acc, w) => acc + w, 0);
-  const available = Math.max(0, width - fixedTotal - gapTotal);
+  const gap = theme.rowGap;
+  let remainingForFixed = Math.max(0, width - Math.max(0, node.children.length - 1) * gap);
+  for (let i = 0; i < node.children.length; i++) {
+    const child = node.children[i];
+    const isFill = child.kind === "col" && child.width.kind === "fill" || child.kind === "panel" || child.kind === "section" || child.kind === "spacer";
+    if (isFill) continue;
+    if (!(child.kind === "col" && child.width.kind === "length")) continue;
+    const need = baseWidths[i] ?? 0;
+    if (need <= remainingForFixed + 0.5) remainingForFixed -= need;
+    else overflow[i] = true;
+  }
+  const inFlow = overflow.map((o) => !o);
+  const inFlowCount = inFlow.filter(Boolean).length;
+  const gapTotal = Math.max(0, inFlowCount - 1) * gap;
+  let fittingFixed = 0;
+  for (let i = 0; i < node.children.length; i++) {
+    if (!inFlow[i]) continue;
+    const child = node.children[i];
+    const isFillTrack = child.kind === "col" && child.width.kind === "fill" || child.kind === "panel" || child.kind === "section" || child.kind === "spacer";
+    if (!isFillTrack) fittingFixed += baseWidths[i] ?? 0;
+  }
+  const available = Math.max(0, width - fittingFixed - gapTotal);
   const fillWidth = fillCount > 0 ? available / fillCount : 0;
   const spacerWidth = fillCount === 0 && spacerCount > 0 ? available / spacerCount : 0;
   const assignedWidths = node.children.map((child, i) => {
-    if (child.kind === "col" && child.width.kind === "fill") {
-      return Math.max(fillWidth, theme.colFillMinWidth);
+    if (overflow[i]) return baseWidths[i] ?? 0;
+    if (child.kind === "col" && child.width.kind === "fill" || child.kind === "panel" || child.kind === "section") {
+      return Math.max(fillWidth, 0);
     }
     if (child.kind === "spacer") {
       return Math.max(spacerWidth, 0);
     }
     return baseWidths[i] ?? 0;
   });
-  const effectiveWidth = assignedWidths.reduce((acc, w) => acc + w, 0) + gapTotal;
+  const inFlowWidth = node.children.reduce((acc, _c, i) => acc + (inFlow[i] ? assignedWidths[i] ?? 0 : 0), 0) + gapTotal;
+  const effectiveWidth = inFlowWidth;
   const justify = getJustify(node.attributes);
   const align = getAlign(node.attributes);
   const justifyActive = fillCount === 0 && spacerCount === 0 && justify !== "start";
@@ -4193,7 +4526,7 @@ function positionRow(node, x, y, width, theme) {
   if (fillCount > 0 || spacerCount > 0) {
     cursorX = x;
   } else if (justifyActive) {
-    const n = node.children.length;
+    const n = inFlowCount;
     if (justify === "end") {
       cursorX = x + slack;
     } else if (justify === "between") {
@@ -4205,37 +4538,81 @@ function positionRow(node, x, y, width, theme) {
       extraGapBetween = 2 * unit;
     }
   } else if (align === "right") {
-    cursorX = x + width - effectiveWidth;
+    cursorX = Math.max(x, x + width - effectiveWidth);
   } else if (align === "center") {
-    cursorX = x + (width - effectiveWidth) / 2;
+    cursorX = x + Math.max(0, width - effectiveWidth) / 2;
   } else {
     cursorX = x;
   }
   const children = [];
   const childXs = [];
   let maxHeight = 0;
+  let overflowX = x + width;
   for (let i = 0; i < node.children.length; i++) {
     const child = node.children[i];
-    const childWidth = assignedWidths[i] ?? 0;
-    const laidChild = positionContainerChild(child, cursorX, y, childWidth, theme);
+    let childWidth = assignedWidths[i] ?? 0;
+    let childX;
+    if (overflow[i]) {
+      childX = overflowX;
+      overflowX += childWidth + gap;
+    } else {
+      childX = cursorX;
+      childWidth = Math.min(childWidth, Math.max(0, x + width - childX));
+      assignedWidths[i] = childWidth;
+      cursorX += childWidth;
+      const hasLaterInFlow = inFlow.slice(i + 1).some(Boolean);
+      if (hasLaterInFlow) cursorX += gap + extraGapBetween;
+    }
+    const laidChild = positionContainerChild(child, childX, y, childWidth, theme);
     children.push(laidChild);
-    childXs.push(cursorX);
-    cursorX += childWidth;
+    childXs.push(childX);
     if (laidChild.height > maxHeight) maxHeight = laidChild.height;
-    if (i < node.children.length - 1) cursorX += theme.rowGap + extraGapBetween;
   }
+  let rowHeight = maxHeight;
+  if (node.height?.kind === "length" && node.height.unit === "px") {
+    rowHeight = node.height.value;
+  } else if (node.height?.kind === "fill" && availableHeight !== void 0) {
+    rowHeight = availableHeight;
+  } else if (availableHeight !== void 0) {
+    rowHeight = Math.max(availableHeight, maxHeight);
+  }
+  const stretchAllCols = node.height?.kind === "length" || node.height?.kind === "fill" || availableHeight !== void 0 && availableHeight > maxHeight;
   for (let i = 0; i < node.children.length; i++) {
     const child = node.children[i];
-    if (child.kind === "col" && colUsesVerticalSlack(child) && maxHeight > (children[i]?.height ?? 0)) {
-      children[i] = positionCol(child, childXs[i] ?? x, y, assignedWidths[i] ?? 0, theme, maxHeight);
+    const childH = children[i]?.height ?? 0;
+    if (child.kind !== "col") {
+      if (stretchAllCols && child.kind === "panel" && childH !== rowHeight) {
+        children[i] = positionPanel(
+          child,
+          childXs[i] ?? x,
+          y,
+          assignedWidths[i] ?? 0,
+          theme,
+          rowHeight
+        );
+      } else if (stretchAllCols && child.kind === "grid") {
+        const onlyGrid = node.children.filter((c) => c.kind !== "spacer").length === 1;
+        children[i] = positionGrid(
+          child,
+          onlyGrid ? x : childXs[i] ?? x,
+          y,
+          onlyGrid ? width : assignedWidths[i] ?? 0,
+          theme,
+          rowHeight
+        );
+      }
+      continue;
+    }
+    if ((stretchAllCols || colUsesVerticalSlack(child)) && rowHeight > childH) {
+      children[i] = positionCol(child, childXs[i] ?? x, y, assignedWidths[i] ?? 0, theme, rowHeight);
     }
   }
   return {
     node,
     x,
     y,
-    width: Math.max(width, effectiveWidth),
-    height: maxHeight,
+    width,
+    height: rowHeight,
     children
   };
 }
@@ -4245,48 +4622,16 @@ function colUsesVerticalSlack(node) {
 }
 function positionCol(node, x, y, width, theme, availableHeight) {
   const colWidth = node.width.kind === "length" && node.width.unit === "px" ? node.width.value : width;
-  const baseHeights = node.children.map(
-    (c) => c.kind === "spacer" ? 0 : measureChild(c, theme).height
+  const flow = layoutVerticalChildren(
+    node.children,
+    x,
+    y,
+    colWidth,
+    theme,
+    availableHeight,
+    node.attributes
   );
-  let spacerCount = 0;
-  for (const c of node.children) if (c.kind === "spacer") spacerCount++;
-  const gapTotal = Math.max(0, node.children.length - 1) * theme.colGap;
-  const contentHeight = baseHeights.reduce((acc, h) => acc + h, 0) + gapTotal;
-  const target = Math.max(availableHeight ?? 0, contentHeight);
-  const slack = Math.max(0, target - contentHeight);
-  const justify = getJustify(node.attributes);
-  const spacerHeight = spacerCount > 0 ? slack / spacerCount : 0;
-  const justifyActive = spacerCount === 0 && justify !== "start" && slack > 0;
-  let cursorY = y;
-  let extraGapBetween = 0;
-  if (spacerCount > 0) {
-    cursorY = y;
-  } else if (justifyActive) {
-    const n = node.children.length;
-    if (justify === "end") {
-      cursorY = y + slack;
-    } else if (justify === "between") {
-      extraGapBetween = n > 1 ? slack / (n - 1) : 0;
-    } else {
-      const unit = n > 0 ? slack / (2 * n) : 0;
-      cursorY = y + unit;
-      extraGapBetween = 2 * unit;
-    }
-  }
-  const children = [];
-  for (let i = 0; i < node.children.length; i++) {
-    const child = node.children[i];
-    if (child.kind === "spacer") {
-      children.push(positionContainerChild(child, x, cursorY, colWidth, theme));
-      cursorY += spacerHeight;
-    } else {
-      const laidChild = positionContainerChild(child, x, cursorY, colWidth, theme);
-      children.push(laidChild);
-      cursorY += laidChild.height;
-    }
-    if (i < node.children.length - 1) cursorY += theme.colGap + extraGapBetween;
-  }
-  return { node, x, y, width: colWidth, height: Math.max(target, cursorY - y), children };
+  return { node, x, y, width: colWidth, height: flow.height, children: flow.children };
 }
 function positionList(node, x, y, width, theme) {
   const children = [];
@@ -4354,8 +4699,18 @@ function positionSlotFooter(node, x, y, width, theme) {
   }
   return { node, x, y, width, height: maxH, children };
 }
-function positionGrid(node, x, y, width, theme) {
-  const cellSize = preferredCellSize(node, theme);
+function positionGrid(node, x, y, width, theme, availableHeight) {
+  const preferred = preferredCellSize(node, theme);
+  const gapX = Math.max(0, node.cols - 1) * theme.rowGap;
+  const gapY = Math.max(0, node.rows - 1) * theme.colGap;
+  const intrinsicW = node.cols * preferred.width + gapX;
+  const intrinsicH = node.rows * preferred.height + gapY;
+  const targetW = width > 0 ? width : intrinsicW;
+  const targetH = availableHeight !== void 0 ? availableHeight : intrinsicH;
+  const cellSize = {
+    width: node.cols > 0 ? Math.max(0, (targetW - gapX) / node.cols) : 0,
+    height: node.rows > 0 ? Math.max(0, (targetH - gapY) / node.rows) : 0
+  };
   const children = [];
   const claimed = /* @__PURE__ */ new Set();
   for (const c of node.children) {
@@ -4395,8 +4750,8 @@ function positionGrid(node, x, y, width, theme) {
     node,
     x,
     y,
-    width: node.cols * cellSize.width + (node.cols - 1) * theme.rowGap,
-    height: node.rows * cellSize.height + (node.rows - 1) * theme.colGap,
+    width: targetW,
+    height: targetH,
     children
   };
 }
@@ -4473,22 +4828,24 @@ function positionChart(node, x, y, theme) {
   return { node, x, y, width: size.width, height: size.height, children: [] };
 }
 function positionText(node, x, y, width, theme) {
+  const intrinsic = textWidth(node.content, node.attributes, theme);
   return {
     node,
     x,
     y,
-    width: textWidth(node.content, node.attributes, theme),
+    width: width > 0 ? Math.min(intrinsic, width) : intrinsic,
     height: textLineHeight(node.attributes, theme),
     children: []
   };
 }
-function positionButton(node, x, y, theme) {
+function positionButton(node, x, y, theme, maxWidth) {
   const size = measureButton(node, theme);
+  const w = maxWidth !== void 0 && maxWidth > 0 ? Math.min(size.width, maxWidth) : size.width;
   return {
     node,
     x,
     y,
-    width: size.width,
+    width: w,
     height: size.height,
     children: []
   };
@@ -4789,14 +5146,22 @@ function emitSvg(doc, theme, options = {}) {
   if (options.id !== void 0) {
     svgAttrs.push(`id="${escapeAttr(options.id)}"`);
   }
+  emitClipSeq = 0;
+  emitClipDefs = [];
+  emitClipNs = clipNamespace(options);
   parts.push(`<svg ${svgAttrs.join(" ")}>`);
-  parts.push(
+  const body = [];
+  body.push(
     `<rect x="0" y="0" width="${width}" height="${height}" fill="${theme.background}" />`
   );
-  emitNode(doc.root, theme, parts);
+  emitNode(doc.root, theme, body, options);
   for (const a of doc.annotations) {
-    emitAnnotation(a, theme, parts);
+    emitAnnotation(a, theme, body);
   }
+  if (emitClipDefs.length > 0) {
+    parts.push(`<defs>${emitClipDefs.join("")}</defs>`);
+  }
+  parts.push(...body);
   parts.push("</svg>");
   return parts.join("");
 }
@@ -4819,11 +5184,11 @@ function emitAnnotation(a, theme, out) {
     baseline += theme.lineHeight;
   }
 }
-function emitNode(laid, theme, out) {
+function emitNode(laid, theme, out, options = {}, nestedClip = false) {
   const kind = laid.node.kind;
   switch (kind) {
     case "window":
-      emitWindow(laid, theme, out);
+      emitWindow(laid, theme, out, options);
       break;
     case "header":
     case "footer":
@@ -4838,10 +5203,10 @@ function emitNode(laid, theme, out) {
       for (const c of laid.children) emitNode(c, theme, out);
       break;
     case "panel":
-      emitPanel(laid, theme, out);
+      emitPanel(laid, theme, out, nestedClip);
       break;
     case "section":
-      emitSection(laid, theme, out);
+      emitSection(laid, theme, out, nestedClip);
       break;
     case "tabs":
       emitTabs(laid, theme, out);
@@ -4856,9 +5221,12 @@ function emitNode(laid, theme, out) {
       emitTabItem(laid, theme, out);
       break;
     case "row":
-    case "col":
-      for (const c of laid.children) emitNode(c, theme, out);
+    case "col": {
+      const clipped = beginTrackClip(laid, out);
+      for (const c of laid.children) emitNode(c, theme, out, options, nestedClip || clipped);
+      if (clipped) out.push("</g>");
       break;
+    }
     case "list":
       emitList(laid, theme, out);
       break;
@@ -5013,7 +5381,9 @@ function emitSheetPanel(panel, node, theme, out) {
       `<text x="${panel.x + panel.width / 2}" y="${titleY}" text-anchor="middle" font-size="${theme.sheetTitleFontSize}" font-weight="600" fill="${theme.textColor}">${escapeText(node.title)}</text>`
     );
   }
+  const clipped = beginBoxClip(panel, out, "sheet");
   for (const c of panel.children) emitNode(c, theme, out);
+  if (clipped) out.push("</g>");
 }
 function roundedTopRectPath(x, y, width, height, radius) {
   const r = Math.min(radius, width / 2, height);
@@ -5403,7 +5773,55 @@ function emitStatus(laid, theme, out) {
     `<text x="${glyphX + 16}" y="${midY + theme.fontSize / 3}" font-size="${theme.smallFontSize}" font-weight="500" fill="${style.fg}">${escapeText(node.label)}</text>`
   );
 }
-function emitWindow(laid, theme, out) {
+function fnv1aHex(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+var anonClipNsSeq = 0;
+var emitClipSeq = 0;
+var emitClipNs = "wl";
+var emitClipDefs = [];
+function clipNamespace(options) {
+  if (options.id === void 0) {
+    return `wl-anon-${anonClipNsSeq++}`;
+  }
+  const raw = options.id;
+  const slug = raw.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+  return `${slug || "id"}-${fnv1aHex(raw)}`;
+}
+function windowClipId(_options, laid) {
+  return `${emitClipNs}-win-clip-${Math.round(laid.x)}-${Math.round(laid.y)}`;
+}
+function shouldClipTrack(laid) {
+  if (laid.width <= 0 || laid.height <= 0) return false;
+  const n = laid.node;
+  if (n.kind === "row") {
+    return true;
+  }
+  if (n.kind === "col") {
+    const w = n.width;
+    return w?.kind === "fill";
+  }
+  return false;
+}
+function beginBoxClip(laid, out, kind) {
+  if (laid.width <= 0 || laid.height <= 0) return false;
+  const id = `${emitClipNs}-${kind}-clip-${emitClipSeq++}`;
+  emitClipDefs.push(
+    `<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><rect x="${laid.x}" y="${laid.y}" width="${laid.width}" height="${laid.height}" /></clipPath>`
+  );
+  out.push(`<g clip-path="url(#${id})">`);
+  return true;
+}
+function beginTrackClip(laid, out) {
+  if (!shouldClipTrack(laid)) return false;
+  return beginBoxClip(laid, out, "track");
+}
+function emitWindow(laid, theme, out, options = {}) {
   const node = laid.node;
   out.push(
     `<rect x="${laid.x + 0.5}" y="${laid.y + 0.5}" width="${laid.width - 1}" height="${laid.height - 1}" fill="none" stroke="${theme.windowBorderColor}" stroke-width="${theme.windowStrokeWidth}" />`
@@ -5418,7 +5836,16 @@ function emitWindow(laid, theme, out) {
       `<text x="${laid.x + laid.width / 2}" y="${titleY}" text-anchor="middle" font-size="${theme.titleFontSize}" font-weight="600" fill="${theme.textColor}">${escapeText(node.title)}</text>`
     );
   }
+  const constrained = getAttrNumber2(node.attributes, "width") !== void 0 || getAttrNumber2(node.attributes, "height") !== void 0;
+  if (constrained) {
+    const clipId = windowClipId(options, laid);
+    emitClipDefs.push(
+      `<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><rect x="${laid.x}" y="${laid.y}" width="${laid.width}" height="${laid.height}" /></clipPath>`
+    );
+    out.push(`<g clip-path="url(#${clipId})">`);
+  }
   for (const c of laid.children) emitNode(c, theme, out);
+  if (constrained) out.push("</g>");
 }
 function emitChromeBand(laid, kind, theme, out) {
   if (kind === "header") {
@@ -5453,13 +5880,15 @@ function emitNavbar(laid, theme, out) {
   );
   for (const c of laid.children) emitNode(c, theme, out);
 }
-function emitPanel(laid, theme, out) {
+function emitPanel(laid, theme, out, nestedClip = false) {
   out.push(
     `<rect x="${laid.x + 0.5}" y="${laid.y + 0.5}" width="${laid.width - 1}" height="${laid.height - 1}" fill="none" stroke="${theme.panelBorderColor}" stroke-width="${theme.panelStrokeWidth}" stroke-dasharray="${theme.panelStrokeDasharray}" rx="2" />`
   );
-  for (const c of laid.children) emitNode(c, theme, out);
+  const clipped = nestedClip && beginBoxClip(laid, out, "panel");
+  for (const c of laid.children) emitNode(c, theme, out, {}, nestedClip);
+  if (clipped) out.push("</g>");
 }
-function emitSection(laid, theme, out) {
+function emitSection(laid, theme, out, nestedClip = false) {
   const node = laid.node;
   const titleY = laid.y + theme.sectionTitleHeight - 4;
   const accent = getAccent(node.attributes, theme);
@@ -5483,7 +5912,9 @@ function emitSection(laid, theme, out) {
   out.push(
     `<line x1="${laid.x}" y1="${lineY}" x2="${laid.x + laid.width}" y2="${lineY}" stroke="${accent ?? theme.dividerColor}" stroke-width="${theme.dividerStrokeWidth}" opacity="${accent ? "0.8" : "0.6"}" />`
   );
-  for (const c of laid.children) emitNode(c, theme, out);
+  const clipped = nestedClip && beginBoxClip(laid, out, "section");
+  for (const c of laid.children) emitNode(c, theme, out, {}, nestedClip);
+  if (clipped) out.push("</g>");
 }
 function emitTabs(laid, theme, out) {
   const baselineY = laid.y + laid.height - 0.5;

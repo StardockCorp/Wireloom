@@ -33,6 +33,16 @@ export type ColWidth =
   | { kind: 'length'; value: number; unit: 'px' }
   | { kind: 'fill' };
 
+/**
+ * Row height — hug content (default), fixed pixel length, or fill remaining
+ * vertical space in the parent column/window. Percent/fr are intentionally
+ * not representable so the serializer cannot silently drop a unit.
+ */
+export type RowHeight =
+  | { kind: 'hug' }
+  | { kind: 'length'; value: number; unit: 'px' }
+  | { kind: 'fill' };
+
 export type AttributeValue =
   | { kind: 'string'; value: string; position: SourcePosition }
   | { kind: 'number'; value: number; unit: LengthUnit; position: SourcePosition }
@@ -156,6 +166,8 @@ export interface TabsNode extends NodeBase {
 
 export interface RowNode extends NodeBase {
   kind: 'row';
+  /** Omitted / hug keeps v0.7 content-sized rows. */
+  height?: RowHeight;
   children: ContainerChild[];
 }
 

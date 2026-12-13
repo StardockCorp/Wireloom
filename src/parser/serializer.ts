@@ -31,6 +31,7 @@ import type {
   MenuNode,
   NavbarNode,
   RadioNode,
+  RowNode,
   SectionNode,
   SegmentNode,
   SlotNode,
@@ -172,8 +173,17 @@ function serializeNode(node: AnyNode, depth: number, out: string[]): void {
     case 'segment':
       parts.push(quoteString((node as SegmentNode).label));
       break;
+    case 'row': {
+      const row = node as RowNode;
+      if (row.height?.kind === 'length' && row.height.unit === 'px') {
+        parts.push(String(row.height.value));
+      } else if (row.height?.kind === 'fill') {
+        parts.push('fill');
+      }
+      break;
+    }
     default:
-      // No positional args for header/footer/panel/tabs/row/list/input/slider/image/icon/divider/
+      // No positional args for header/footer/panel/tabs/list/input/slider/image/icon/divider/
       // grid/resourcebar/resource/stats/progress/chart/slotFooter.
       break;
   }
